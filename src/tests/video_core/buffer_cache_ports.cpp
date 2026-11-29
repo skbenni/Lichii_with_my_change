@@ -828,8 +828,10 @@ TEST_CASE("Storage binding cache preserves native and table size policies", "[bu
     REQUIRE(f.Bind(true, true, false, true).size == 8 << 20);
     REQUIRE(f.Bind(false, false, true).size == 80 << 20);
     f.Descriptor(base, 40 << 20);
+    // A written compute binding takes the size word too: Kirby Air Riders writes a 64 MiB page
+    // pool through one (#1693), and writes past an 8 MiB range are dropped.
     REQUIRE(f.Bind(false, true, false, true).size == 40 << 20);
-    REQUIRE(f.Bind(true, true, false, true).size == 8 << 20);
+    REQUIRE(f.Bind(true, true, false, true).size == 40 << 20);
     REQUIRE(f.Bind(false, true).size == 8 << 20);
     f.Descriptor(base, 100 << 20);
     REQUIRE(f.Bind(false, true, false, true).size == 8 << 20);
