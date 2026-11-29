@@ -204,7 +204,6 @@ jobs:
             -DVulkanHeaders_FORCE_BUNDLED=ON \
             -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
             -DENABLE_UPDATE_CHECKER=ON \
-            -DLICHII_BUILD_TAG=moltenvk-test-${SPIRV_CROSS:0:8} \
             -DLICHII_BUILD_PLATFORM=macos-arm64 \
             -DUSE_DISCORD_PRESENCE=OFF
 
@@ -225,6 +224,23 @@ jobs:
           test -f "$extracted"
           echo "pinned package: $version"
           ls -la "$extracted"
+          # A tester build is not a release, and LICHII_BUILD_TAG only takes effect for a
+          # `build-<n>` tag, so the app's own version line names the commit and nothing else. Say
+          # which dylib a bundle carries where a person can check it with one command, because that
+          # is the difference between measuring this pin and measuring whatever was installed.
+          mkdir -p "$app/Contents/Resources"
+          artifact=$(python3 -c 'import json; print(json.load(open("cpmfile.json"))["moltenvk"]["artifact"])')
+          {
+            echo "pin: $version"
+            echo "artifact: $artifact"
+            echo "artifact_sha256: $(shasum -a 256 "$extracted" | cut -d' ' -f1)"
+            echo "note: this bundle re-signs the dylib, so Contents/Frameworks/libMoltenVK.dylib"
+            echo "      hashes differently; its payload below the code signature is the artefact's."
+            echo "      This file names that artefact; it cannot prove the copy beside it, which the"
+            echo "      run's own log records once signing is done."
+            echo "run: $GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$app/Contents/Resources/moltenvk-pin.txt"
+          cat "$app/Contents/Resources/moltenvk-pin.txt"
           bundled="$app/Contents/Frameworks/libMoltenVK.dylib"
           test -f "$bundled"
           test "$(otool -D "$bundled" | tail -1)" = "@rpath/libMoltenVK.dylib"
@@ -249,6 +265,19 @@ jobs:
           codesign --force --sign - --entitlements dist/eglantine.entitlements "$app/Contents/MacOS/eden-cli"
           codesign --force --sign - --entitlements dist/eglantine.entitlements "$app"
           codesign --verify --deep --strict "$app"
+          # The pin file predates the signing, so record what the shipped copy turned into: this is
+          # the value that identifies a bundle, and the one a tester's own shasum is compared with.
+          # A file inside the bundle can only name the artefact, never prove it.
+          bundled_sha=$(shasum -a 256 "$bundled" | cut -d' ' -f1)
+          artifact_sha=$(shasum -a 256 "$extracted" | cut -d' ' -f1)
+          echo "bundled dylib sha256: $bundled_sha"
+          {
+            echo "### Tester app"
+            echo ""
+            echo "- pin: $version"
+            echo "- artefact: $artifact ($artifact_sha)"
+            echo "- shipped libMoltenVK.dylib, re-signed: $bundled_sha"
+          } >> "$GITHUB_STEP_SUMMARY"
           ditto -c -k --keepParent "$app" lichii-macos-arm64-moltenvk-test.zip
           ls -la lichii-macos-arm64-moltenvk-test.zip
 
