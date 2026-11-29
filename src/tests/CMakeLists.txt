@@ -279,6 +279,7 @@ add_executable(tests
     core/local_redirect.cpp
     core/nextendo_bcat.cpp
     core/nextendo_redirect.cpp
+    core/filesystem_full_disk.cpp
     core/filesystem_rename.cpp
     core/thread_startup_policy.cpp
     core/nup_writer.cpp
