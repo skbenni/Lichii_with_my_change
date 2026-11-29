@@ -117,32 +117,33 @@ vk::Buffer CreateBuffer(const Device& device, const MemoryAllocator& memory_allo
 }
 } // Anonymous namespace
 
-Buffer::Buffer(BufferCacheRuntime& runtime, VideoCommon::NullBufferParams null_params)
-    : VideoCommon::BufferBase(null_params), arena{&runtime.arena}, tracker{4096} {
-    if (runtime.device.HasNullDescriptor()) {
+Buffer::Buffer(BufferCacheRuntime& runtime_, VideoCommon::NullBufferParams null_params)
+    : VideoCommon::BufferBase(null_params), runtime{&runtime_}, arena{&runtime_.arena},
+      tracker{4096} {
+    if (runtime_.device.HasNullDescriptor()) {
         return;
     }
-    device = &runtime.device;
-    buffer = runtime.CreateNullBuffer();
+    device = &runtime_.device;
+    buffer = runtime_.CreateNullBuffer();
     is_null = true;
     if (device->IsBufferDeviceAddressSupported()) {
         device_address = device->GetLogical().GetBufferDeviceAddress(*buffer);
     }
 }
 
-Buffer::Buffer(BufferCacheRuntime& runtime, DAddr cpu_addr_, u64 size_bytes_,
+Buffer::Buffer(BufferCacheRuntime& runtime_, DAddr cpu_addr_, u64 size_bytes_,
                bool sparse_compatible_)
-    : VideoCommon::BufferBase(cpu_addr_, size_bytes_), device{&runtime.device},
-      arena{&runtime.arena},
-      buffer{CreateBuffer(*device, runtime.memory_allocator, runtime.staging_pool, SizeBytes(),
-                          runtime.SparseAlignmentFor(sparse_compatible_))},
+    : VideoCommon::BufferBase(cpu_addr_, size_bytes_), device{&runtime_.device}, runtime{&runtime_},
+      arena{&runtime_.arena},
+      buffer{CreateBuffer(*device, runtime_.memory_allocator, runtime_.staging_pool, SizeBytes(),
+                          runtime_.SparseAlignmentFor(sparse_compatible_))},
       tracker{SizeBytes()} {
     sparse_compatible = sparse_compatible_;
     if (device->IsMoltenVK()) {
-        runtime.arena.OutsideRenderPass();
-        runtime.arena.Fill(*buffer, SizeBytes(), MOLTENVK_BUFFER_TAIL, VK_ACCESS_UNIFORM_READ_BIT);
+        runtime_.arena.OutsideRenderPass();
+        runtime_.arena.Fill(*buffer, SizeBytes(), MOLTENVK_BUFFER_TAIL, VK_ACCESS_UNIFORM_READ_BIT);
     }
-    if (runtime.device.NamesObjects()) {
+    if (runtime_.device.NamesObjects()) {
         buffer.SetObjectNameEXT(fmt::format("Buffer {:#x}", CpuAddr()).c_str());
     }
     if (device->IsBufferDeviceAddressSupported()) {
@@ -155,39 +156,52 @@ void Buffer::MarkUsage(u64 offset, u64 size) noexcept {
     last_usage_tick = arena->Now();
 }
 
-VkBufferView Buffer::View(VkDeviceSize offset, VkDeviceSize size, VkFormat format) {
-    const auto it{std::ranges::find_if(views, [offset, size, format](const BufferView& view) {
-        return offset == view.offset && size == view.size && format == view.format;
-    })};
-    if (it != views.end()) {
-        return *it->handle;
+Buffer::TexelView Buffer::View(VkDeviceSize offset, VkDeviceSize size, VkFormat format) {
+    const u64 stamp = arena->Now();
+    const auto is_free = [this](u64 last_use) { return arena->IsFree(last_use); };
+    const auto retire = [this](vk::BufferView&& handle) {
+        runtime->RetireTexelView(std::move(handle));
+    };
+    if (TexelView found = views.Find(offset, size, static_cast<u32>(format), stamp)) {
+        return found;
     }
-    try {
-        auto view = device->GetLogical().CreateBufferView({
-            .sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO,
-            .pNext = nullptr,
-            .flags = 0,
-            .buffer = *buffer,
-            .format = format,
-            .offset = offset,
-            .range = size,
-        });
-        views.push_back({offset, size, format, std::move(view)});
-        return *views.back().handle;
-    } catch (const vk::Exception& exception) {
-        static std::atomic<u32> logged{};
-        const auto result = exception.GetResult();
-        if (logged.fetch_add(1, std::memory_order_relaxed) < 32 || result == VK_ERROR_DEVICE_LOST) {
-            LOG_ERROR(Render_Vulkan,
-                      "vkCreateBufferView failed: VkResult={} buffer={:#x} format={} offset={} range={}",
-                      static_cast<s32>(result), reinterpret_cast<u64>(*buffer), format,
-                      offset, size);
+    VkResult result = VK_SUCCESS;
+    // A failed creation sweeps as well and retries once. Once the driver's view table is full, this
+    // is the only place the views the GPU has finished get dropped; without it the failure latches
+    // even after every view here is free.
+    for (u32 attempt = 0;; ++attempt) {
+        try {
+            auto view = device->GetLogical().CreateBufferView({
+                .sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO,
+                .pNext = nullptr,
+                .flags = 0,
+                .buffer = *buffer,
+                .format = format,
+                .offset = offset,
+                .range = size,
+            });
+            return views.Insert(offset, size, static_cast<u32>(format), stamp, std::move(view),
+                                is_free, retire);
+        } catch (const vk::Exception& exception) {
+            result = exception.GetResult();
         }
-        if (result == VK_ERROR_DEVICE_LOST) {
-            device->ReportLoss();
+        if (result == VK_ERROR_DEVICE_LOST || attempt != 0 ||
+            views.Sweep(stamp, is_free, retire) == 0) {
+            break;
         }
-        return VK_NULL_HANDLE;
     }
+    static std::atomic<u32> logged{};
+    if (logged.fetch_add(1, std::memory_order_relaxed) < 32 || result == VK_ERROR_DEVICE_LOST) {
+        LOG_ERROR(Render_Vulkan,
+                  "vkCreateBufferView failed: VkResult={} buffer={:#x} format={} offset={} "
+                  "range={} views on the buffer={}",
+                  static_cast<s32>(result), reinterpret_cast<u64>(*buffer), format, offset, size,
+                  views.Size());
+    }
+    if (result == VK_ERROR_DEVICE_LOST) {
+        device->ReportLoss();
+    }
+    return {};
 }
 
 class QuadIndexBuffer {
@@ -484,8 +498,9 @@ void BufferCacheRuntime::BindTextureBuffer(Buffer& buffer, u32 offset, u32 size,
                                                host_format);
         return;
     }
-    if (const auto view = buffer.View(view_offset, range, host_format)) {
-        guest_descriptor_queue->AddTexelBuffer(view);
+    const Buffer::TexelView view = buffer.View(view_offset, range, host_format);
+    if (view.handle != VK_NULL_HANDLE) {
+        guest_descriptor_queue->AddTexelBuffer(view.handle, view.stamp);
     } else {
         guest_descriptor_queue->RejectTexelBuffer();
     }
@@ -536,6 +551,7 @@ void BufferCacheRuntime::TickFrame(Common::SlotVector<Buffer>& slot_buffers) noe
         retired_sparse_sources.pop_front();
     }
     arena.TickFrame();
+    retired_texel_views.Tick();
     if (upload_pool) {
         upload_pool->TickFrame();
     }
