@@ -188,6 +188,7 @@ static FileSys::VirtualFile VfsDirectoryCreateFileWrapper(const FileSys::Virtual
 #include "common/logging.h"
 #include "common/memory_detect.h"
 #include "common/nextendo.h"
+#include "common/nextendo_switch2.h"
 #include "common/npln_patch_catalog.h"
 #include "common/scm_rev.h"
 #include "common/scope_exit.h"
@@ -632,12 +633,23 @@ MainWindow::MainWindow(bool has_broken_vulkan)
             &QFutureWatcher<std::optional<Common::Nextendo::GameCatalog>>::finished, this, [this] {
                 const auto catalog = nextendo_catalog_watcher.result();
                 const auto check = std::exchange(nextendo_version_check, std::nullopt);
-                if (!catalog || !check) {
+                if (!check) {
                     return;
                 }
-                const auto verdict =
-                    Common::Nextendo::CheckGameVersion(*catalog, check->first, check->second);
+                // Switch 2 titles are checked without the catalogue, which doesn't list them.
+                const auto verdict = Common::Nextendo::CheckGameVersion(
+                    catalog.value_or(Common::Nextendo::GameCatalog{}), check->first, check->second);
                 if (!verdict || verdict->kind == Common::Nextendo::VersionVerdict::Kind::Accepted) {
+                    const auto account = Common::Nextendo::LoadAccount(
+                        Service::Account::Nextendo::CurrentProfile(*QtCommon::system));
+                    if (account &&
+                        !Common::Nextendo::MissingSwitch2Scope(check->first, *account).empty()) {
+                        statusBar()->showMessage(
+                            tr("This game plays online through NextRupees. Sign in to Nextendo "
+                               "again in Configure > Network and allow it, then turn on Online "
+                               "play on the NextRupees page of the Nextendo App."),
+                            30000);
+                    }
                     return;
                 }
                 statusBar()->showMessage(

@@ -20,6 +20,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <nlohmann/json.hpp>
 #include <openssl/evp.h>
 
@@ -27,6 +28,7 @@
 #include "common/httplib.h"
 #include "common/nextendo.h"
 #include "common/nextendo_game_catalog.h"
+#include "common/nextendo_switch2.h"
 #include "common/settings.h"
 #include "core/hle/service/acc/profile_manager.h"
 #include "tests/common/restore_eden_path.h"
@@ -542,7 +544,10 @@ private:
     std::vector<std::thread> threads;
 };
 
-constexpr const char* FullScope = "identity%20game.matchmaking%20friends%20presence";
+constexpr const char* FullScope =
+    "identity%20game.matchmaking%20friends%20presence%20nextrupees.user";
+constexpr const char* SocialScope = "identity%20game.matchmaking%20friends%20presence";
+constexpr const char* RupeeScope = "identity%20game.matchmaking%20nextrupees.user";
 constexpr const char* OnlineScope = "identity%20game.matchmaking";
 
 } // namespace
@@ -563,14 +568,17 @@ TEST_CASE("Nextendo: a sign-in refused the social scopes signs in without them",
         fake.Answer(TokenPath, 400,
                     R"({"error":"invalid_request","error_description":"scope)"
                     R"( friends is not allowed for this client"})");
+        fake.Answer(TokenPath, 400,
+                    R"({"error":"invalid_scope","error_description":"nextrupees.user)"
+                    R"( is not enabled for this application"})");
         fake.Answer(TokenPath, 200, NewAccessToken);
-        FakeBrowser browser{{"code=abc", "code=def"}};
+        FakeBrowser browser{{"code=abc", "code=def", "code=ghi"}};
         const auto result = Nextendo::SignIn(ClientId, Profile, browser.Opener(), {});
         INFO(result.error);
         REQUIRE(result.ok);
-        REQUIRE(browser.scopes == std::vector<std::string>{FullScope, OnlineScope});
-        REQUIRE(fake.Hits(TokenPath) == 2);
-        REQUIRE(fake.Param(TokenPath, "code") == "def");
+        REQUIRE(browser.scopes == std::vector<std::string>{FullScope, RupeeScope, OnlineScope});
+        REQUIRE(fake.Hits(TokenPath) == 3);
+        REQUIRE(fake.Param(TokenPath, "code") == "ghi");
     }
 
     const auto account = Nextendo::LoadAccount(Profile);
@@ -590,6 +598,34 @@ TEST_CASE("Nextendo: a sign-in refused the social scopes signs in without them",
     REQUIRE(again.scopes == std::vector<std::string>{FullScope});
     REQUIRE(Nextendo::HasSocialScopes(*Nextendo::LoadAccount(Profile)));
     REQUIRE_FALSE(Nextendo::LoadAccount(Profile)->social_unavailable);
+}
+
+TEST_CASE("Nextendo: a sign-in refused nextrupees.user keeps friends and presence", "[common]") {
+    FakeNextendo fake;
+    fake.Answer(NexTokenPath, 200, NewGameToken);
+    fake.Answer(TokenPath, 200, NewAccessToken);
+    FakeBrowser browser{
+        {"error=invalid_scope&error_description=nextrupees.user%20is%20not%20enabled%20for%20this"
+         "%20application",
+         "code=abc"}};
+    const auto result = Nextendo::SignIn(ClientId, Profile, browser.Opener(), {});
+    INFO(result.error);
+    REQUIRE(result.ok);
+    REQUIRE(browser.scopes == std::vector<std::string>{FullScope, SocialScope});
+    const auto account = Nextendo::LoadAccount(Profile);
+    REQUIRE(Nextendo::HasSocialScopes(*account));
+    REQUIRE_FALSE(account->social_unavailable);
+    REQUIRE(account->nex_token == "nx2.new");
+}
+
+TEST_CASE("Nextendo: a sign-in refused only its online scopes fails", "[common]") {
+    FakeNextendo fake;
+    FakeBrowser browser{{"error=invalid_scope", "error=invalid_scope"}};
+    const auto result = Nextendo::SignIn(ClientId, Profile, browser.Opener(), {});
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.error == "invalid_scope");
+    REQUIRE(browser.scopes == std::vector<std::string>{FullScope, OnlineScope});
+    REQUIRE(fake.TotalHits() == 0);
 }
 
 TEST_CASE("Nextendo: a declined sign-in is not asked again", "[common]") {
@@ -888,7 +924,8 @@ TEST_CASE("Nextendo: friends refresh with the access token", "[common]") {
         REQUIRE(Nextendo::RefreshFriends(ClientId, Profile).status ==
                 Nextendo::SocialStatus::MissingScope);
         REQUIRE(fake.Hits(TokenPath) == 0);
-        REQUIRE(Nextendo::LoadAccount(Profile)->scope == "identity game.matchmaking presence");
+        REQUIRE(Nextendo::LoadAccount(Profile)->scope ==
+                "identity game.matchmaking presence nextrupees.user");
         REQUIRE(Nextendo::UpdatePresence(ClientId, Profile, 0x0100152000022000).status ==
                 Nextendo::SocialStatus::Ok);
         REQUIRE(fake.Hits(PresencePath) == 1);
@@ -1042,6 +1079,54 @@ TEST_CASE("Nextendo: game versions follow the catalogue's exact policy", "[commo
             Kind::Accepted);
     REQUIRE_FALSE(Nextendo::CheckGameVersion(catalog, 0x01006F8002326000, "3.0.3").has_value());
     REQUIRE_FALSE(Nextendo::CheckGameVersion(catalog, Mk8dx, "").has_value());
+}
+
+TEST_CASE("Nextendo: Switch 2 titles need their one version", "[common]") {
+    using Kind = Nextendo::VersionVerdict::Kind;
+    constexpr u64 MarioKartWorld = 0x0400C3F00006E000;
+    constexpr u64 OcarinaOfTime = 0x0400486024DEC000;
+    const Nextendo::GameCatalog empty;
+
+    REQUIRE(Nextendo::FindSwitch2Title(MarioKartWorld)->tenant == "t-e96531c6-lp1");
+    REQUIRE(Nextendo::FindSwitch2Title(MarioKartWorld | 0x800) ==
+            Nextendo::FindSwitch2Title(MarioKartWorld));
+    REQUIRE(Nextendo::FindSwitch2Title(OcarinaOfTime)->scope == "nextrupees.user");
+    REQUIRE(Nextendo::FindSwitch2Title(0x040077201BE50000) == nullptr);
+    REQUIRE(Nextendo::FindSwitch2Title(0x0100152000022000) == nullptr);
+
+    REQUIRE(Nextendo::CheckGameVersion(empty, MarioKartWorld, "1.8.0")->kind == Kind::Accepted);
+    const auto old = Nextendo::CheckGameVersion(empty, MarioKartWorld, "1.7.1");
+    REQUIRE(old->kind == Kind::UpdateRequired);
+    REQUIRE(old->recommended == "1.8.0");
+    const auto first = Nextendo::CheckGameVersion(empty, OcarinaOfTime, "1.0.0");
+    REQUIRE(first->kind == Kind::UpdateRequired);
+    REQUIRE(first->recommended == "1.1.1");
+    REQUIRE_FALSE(Nextendo::CheckGameVersion(empty, MarioKartWorld, "").has_value());
+    REQUIRE_FALSE(Nextendo::CheckGameVersion(empty, 0x040077201BE50000, "1.0.0").has_value());
+
+    Nextendo::Account account{.scope = std::string{Nextendo::OnlineScopes}};
+    REQUIRE(Nextendo::MissingSwitch2Scope(MarioKartWorld, account).empty());
+    REQUIRE(Nextendo::MissingSwitch2Scope(OcarinaOfTime, account) == "nextrupees.user");
+    account.scope = std::string{Nextendo::Scopes};
+    REQUIRE(Nextendo::MissingSwitch2Scope(OcarinaOfTime, account).empty());
+
+    // A catalogue entry, once Nextendo signs one, wins over the built-in version.
+    Nextendo::GameCatalog catalog;
+    catalog.titles[MarioKartWorld] = {
+        .enabled = true, .policy = "exact", .accepted = {"1.9.0"}, .recommended = "1.9.0"};
+    REQUIRE(Nextendo::CheckGameVersion(catalog, MarioKartWorld, "1.8.0")->kind ==
+            Kind::UpdateRequired);
+}
+
+TEST_CASE("Nextendo: the NPLN root is the one the wiki publishes", "[common]") {
+    const auto der = Nextendo::NplnRootCertificate();
+    REQUIRE(der.size() > 800);
+    std::array<u8, 32> digest{};
+    unsigned int size = 0;
+    REQUIRE(EVP_Digest(der.data(), der.size(), digest.data(), &size, EVP_sha256(), nullptr) == 1);
+    REQUIRE(fmt::format("{:02X}", fmt::join(digest, ":")) ==
+            "D7:6B:F8:D0:D7:A1:CD:81:87:4B:20:31:41:71:DE:9E:CB:64:86:48:37:D6:84:AB:68:98:31:A7:"
+            "2B:6C:0A:01");
 }
 
 TEST_CASE("Nextendo: the game catalogue is cached until it expires", "[common]") {
