@@ -84,6 +84,7 @@ private:
     std::vector<Game> games;
     std::unordered_map<u64, std::size_t> by_title;
     bool details = false;
+    bool connected = false;
 };
 
 /// The tile pill: a green dot and the players of a game with Nextendo servers, a dim 0 when nobody
