@@ -52,7 +52,7 @@ ConfigureGraphics::ConfigureGraphics(
     const std::function<void(Settings::AspectRatio, Settings::ResolutionSetup)>&
         update_aspect_ratio_,
     std::shared_ptr<std::vector<ConfigurationShared::Tab*>> group_,
-    const ConfigurationShared::Builder& builder, QWidget* parent)
+    const ConfigurationShared::Builder& builder, QWidget* parent, u64 program_id)
     : ConfigurationShared::Tab(group_, parent), ui{std::make_unique<Ui::ConfigureGraphics>()},
       records{records_}, expose_compute_option{expose_compute_option_},
       update_aspect_ratio{update_aspect_ratio_}, system{system_},
@@ -62,7 +62,7 @@ ConfigureGraphics::ConfigureGraphics(
 
     ui->setupUi(this);
 
-    Setup(builder);
+    Setup(builder, Settings::ResolutionScaleLockedTo1X(program_id));
 
     for (const auto& device : vulkan_devices) {
         vulkan_device_combobox->addItem(device);
@@ -121,10 +121,12 @@ ConfigureGraphics::ConfigureGraphics(
         update_aspect_ratio(ratio, setup);
     };
 
-    connect(aspect_ratio_combobox, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            update_screenshot_info);
-    connect(resolution_combobox, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            update_screenshot_info);
+    if (resolution_combobox) {
+        connect(aspect_ratio_combobox, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                update_screenshot_info);
+        connect(resolution_combobox, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                update_screenshot_info);
+    }
 
     api_combobox->setEnabled(!UISettings::values.has_broken_vulkan && api_combobox->isEnabled());
     ui->api_widget->setEnabled(
@@ -213,7 +215,7 @@ ConfigureGraphics::~ConfigureGraphics() = default;
 
 void ConfigureGraphics::SetConfiguration() {}
 
-void ConfigureGraphics::Setup(const ConfigurationShared::Builder& builder) {
+void ConfigureGraphics::Setup(const ConfigurationShared::Builder& builder, bool resolution_locked) {
     QLayout* api_layout = ui->api_widget->layout();
     QWidget* api_grid_widget = new QWidget(this);
     QVBoxLayout* api_grid_layout = new QVBoxLayout(api_grid_widget);
@@ -232,6 +234,14 @@ void ConfigureGraphics::Setup(const ConfigurationShared::Builder& builder) {
 #endif
 
     for (const auto setting : Settings::values.linkage.by_category[Settings::Category::Renderer]) {
+        if (resolution_locked && setting->Id() == Settings::values.resolution_setup.Id()) {
+            auto* label = new QLabel(
+                tr("Resolution: Locked to 1x so turf points and the special gauge count correctly."),
+                this);
+            label->setWordWrap(true);
+            hold_graphics.emplace(setting->Id(), label);
+            continue;
+        }
 #ifndef HAS_RESHADE
         if (setting->Id() == Settings::values.post_shader_enabled.Id()) {
             continue;
