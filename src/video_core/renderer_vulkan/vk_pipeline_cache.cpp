@@ -18,6 +18,7 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <numeric>
 #include <optional>
 #include <random>
@@ -70,6 +71,7 @@
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache_data.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache_records.h"
+#include "video_core/renderer_vulkan/vk_pipeline_cache_report.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_cache_v2.h"
 #include "video_core/renderer_vulkan/vk_shader_pool_reuse.h"
@@ -3517,7 +3519,7 @@ std::string FormatRuntimeBuilds(const RuntimeBuildCounts& counts) {
 // tell what still builds mid-game and why.
 void ReportRuntimePipeline(RuntimeBuild kind, std::chrono::steady_clock::duration elapsed,
                            std::string_view shaders, std::chrono::nanoseconds translation_wait,
-                           std::chrono::nanoseconds stage_translation) {
+                           std::chrono::nanoseconds stage_translation) try {
     auto& builds = runtime_builds;
     std::scoped_lock lock{builds.mutex};
     const size_t index = static_cast<size_t>(kind);
@@ -3566,6 +3568,7 @@ void ReportRuntimePipeline(RuntimeBuild kind, std::chrono::steady_clock::duratio
     builds.translation_wait = {};
     builds.stage_translation = {};
     builds.window_begin = now;
+} catch (const std::bad_alloc&) {
 }
 
 void LogRuntimePipelineTotals() {
@@ -3642,7 +3645,7 @@ std::unique_ptr<GraphicsPipeline> PipelineCache::CreateGraphicsPipeline(
                                   ? RuntimeBuild::Recorded
                                   : RuntimeBuild::New;
     std::optional<ParallelTranslation> parallel;
-    SCOPE_EXIT {
+    const auto report = MakeRuntimePipelineReportGuard([&] {
         const auto elapsed = std::chrono::steady_clock::now() - begin;
         std::string shaders = fmt::format("pipeline={:016x}", graphics_key.Hash());
         for (size_t stage = 0; stage < graphics_key.unique_hashes.size(); ++stage) {
@@ -3658,7 +3661,7 @@ std::unique_ptr<GraphicsPipeline> PipelineCache::CreateGraphicsPipeline(
         shaders += fmt::format(" translate_wait_ms={:.1f} stage_translate_ms={:.1f} stages={}",
                                ms(parallel->wait), ms(parallel->stages), parallel->count);
         ReportRuntimePipeline(kind, elapsed, shaders, parallel->wait, parallel->stages);
-    };
+    });
     GraphicsEnvironments environments;
     GetGraphicsEnvironments(environments, graphics_key.unique_hashes);
     if (keep_pointers) {
@@ -3755,13 +3758,13 @@ ComputePipelineCacheEntry PipelineCache::CreateComputePipeline(const ComputePipe
     const VideoCommon::Nx2Profile::Scope profile_scope{
         VideoCommon::Nx2Profile::Zone::ComputePipelineMiss};
     const auto begin = std::chrono::steady_clock::now();
-    SCOPE_EXIT {
+    const auto report = MakeRuntimePipelineReportGuard([&] {
         ReportRuntimePipeline(RuntimeBuild::Compute, std::chrono::steady_clock::now() - begin,
                               fmt::format("pipeline={:016x} s6:{:016x} address={:#x}", key.Hash(),
                                           key.unique_hash,
                                           kepler_compute->regs.code_loc.Address() +
                                               kepler_compute->launch_description.program_start));
-    };
+    });
     const GPUVAddr program_base{kepler_compute->regs.code_loc.Address()};
     const auto& qmd{kepler_compute->launch_description};
     ComputeEnvironment env{*kepler_compute, *gpu_memory, program_base, qmd.program_start,

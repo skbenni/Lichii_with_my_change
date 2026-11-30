@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <iterator>
 #include <memory_resource>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
+#include <fmt/format.h>
 
 #include "video_core/renderer_vulkan/vk_pipeline_cache_data.h"
+#include "video_core/renderer_vulkan/vk_pipeline_cache_report.h"
 
 TEST_CASE("Pipeline cache save handles a failed host allocation", "[video_core][vk_cache_data]") {
     std::pmr::vector<char> bytes{std::pmr::null_memory_resource()};
@@ -43,4 +47,23 @@ TEST_CASE("Pipeline cache save queries the size then reads the bytes",
     REQUIRE(size == 64);
     REQUIRE(bytes.size() == 64);
     REQUIRE(bytes.front() == 'V');
+}
+
+TEST_CASE("Runtime pipeline report formatting cannot lose the pipeline on allocation failure",
+          "[video_core][vk_pipeline_report]") {
+    std::string log;
+    const auto build = [&](std::pmr::memory_resource* resource) {
+        const auto report = Vulkan::MakeRuntimePipelineReportGuard([&] {
+            fmt::basic_memory_buffer<char, 1, std::pmr::polymorphic_allocator<char>> message{
+                std::pmr::polymorphic_allocator<char>{resource}};
+            fmt::format_to(std::back_inserter(message), "pipeline={:016x}", 42);
+            log.assign(message.data(), message.size());
+        });
+        return 42;
+    };
+
+    REQUIRE(build(std::pmr::null_memory_resource()) == 42);
+    REQUIRE(log.empty());
+    REQUIRE(build(std::pmr::new_delete_resource()) == 42);
+    REQUIRE(log == "pipeline=000000000000002a");
 }
