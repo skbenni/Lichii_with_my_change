@@ -13,6 +13,7 @@ add_executable(tests
     video_core/aftermath_dump.cpp
     video_core/cdma_pusher_teardown.cpp
     video_core/cdma_pusher_wait_stop.cpp
+    video_core/clear_targets.cpp
     video_core/host1x_test_process.h
     video_core/vic_geometry.cpp
     video_core/frame_dump_schedule.cpp
