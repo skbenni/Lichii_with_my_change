@@ -3817,11 +3817,21 @@ bool TextureCache<P>::UploadsByLayer(const ImageBase& image) const noexcept {
     // Title 1's terrain arrays (8192x8192x68 ASTC, 1.45 GB each) get a few layers streamed in at a
     // time; re-decoding all of them for each took a 2 GiB staging buffer and stalled the GPU.
     if constexpr (requires { &Runtime::AccelerateImageUploadLayers; }) {
+        // A sparse-layer array keeps the layer path it has always taken: its layers are bound and
+        // uploaded one at a time as the guest maps them, and its guest range is the whole sparse
+        // pool, so gating it on that range being continuous would put its arrays back on the full
+        // upload the layer path exists to avoid.
         if (True(image.flags & ImageFlagBits::SparseLayers)) {
             return true;
         }
+        if (!LayersByOffset(image.flags)) {
+            return false;
+        }
         if (True(image.flags & ImageFlagBits::CompactLayers)) {
-            return False(image.flags & ImageFlagBits::NonContiguous);
+            return true;
+        }
+        if (UploadsAdmittedLayers(image.flags)) {
+            return true;
         }
         return True(image.flags & ImageFlagBits::AcceleratedUpload) &&
                image.info.type == ImageType::e2D && image.info.resources.layers > 1 &&
