@@ -68,6 +68,7 @@
 #include "video_core/renderer_vulkan/vk_descriptor_pool.h"
 #include "video_core/renderer_vulkan/vk_pipeline_binaries.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+#include "video_core/renderer_vulkan/vk_pipeline_cache_data.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache_records.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_cache_v2.h"
@@ -3918,6 +3919,12 @@ bool PipelineCache::SerializeVulkanPipelineCache(const std::filesystem::path& fi
                   Common::FS::PathToUTF8String(temporary));
         return false;
     }
+    const auto discard_temporary = [&] {
+        file.exceptions(std::ios::goodbit);
+        file.close();
+        std::error_code remove_error;
+        std::filesystem::remove(temporary, remove_error);
+    };
     try {
         file.exceptions(std::ifstream::failbit);
         file.write(VULKAN_CACHE_MAGIC_NUMBER.data(), VULKAN_CACHE_MAGIC_NUMBER.size())
@@ -3926,9 +3933,13 @@ bool PipelineCache::SerializeVulkanPipelineCache(const std::filesystem::path& fi
         size_t cache_size = 0;
         std::vector<char> cache_data;
         if (pipeline_cache) {
-            pipeline_cache.Read(&cache_size, nullptr);
-            cache_data.resize(cache_size);
-            pipeline_cache.Read(&cache_size, cache_data.data());
+            const VkResult result = TryReadVulkanPipelineCacheData(
+                [&](size_t* size, void* data) { pipeline_cache.Read(size, data); }, cache_size,
+                cache_data);
+            if (result == VK_ERROR_OUT_OF_HOST_MEMORY) {
+                discard_temporary();
+                return false;
+            }
         }
         Common::NoteShutdownProgress();
         // In pieces: a cache of tens of thousands of pipelines is gigabytes, and a shutdown
@@ -3943,10 +3954,7 @@ bool PipelineCache::SerializeVulkanPipelineCache(const std::filesystem::path& fi
     } catch (const std::ios_base::failure& e) {
         // The cache stays as it was: only the file being written goes.
         LOG_ERROR(Common_Filesystem, "{}", e.what());
-        file.exceptions(std::ios::goodbit);
-        file.close();
-        std::error_code remove_error;
-        std::filesystem::remove(temporary, remove_error);
+        discard_temporary();
         return false;
     }
     std::error_code error;
