@@ -382,6 +382,15 @@ target_link_libraries(syncpoint_publication_tests PRIVATE common Catch2::Catch2W
     ${PLATFORM_LIBRARIES} Threads::Threads)
 add_test(NAME syncpoint_publication_tests COMMAND syncpoint_publication_tests)
 
+add_executable(texture_conversion_oom_tests
+    video_core/texture_conversion_oom.cpp
+    ../video_core/textures/astc.cpp
+    ../video_core/textures/bcn.cpp
+    ../video_core/textures/workers.cpp)
+target_link_libraries(texture_conversion_oom_tests PRIVATE common stb Catch2::Catch2WithMain
+    ${PLATFORM_LIBRARIES} Threads::Threads)
+add_test(NAME texture_conversion_oom_tests COMMAND texture_conversion_oom_tests)
+
 if (TARGET dynarmic::dynarmic)
     target_sources(tests PRIVATE core/jit_codegen_options.cpp core/jit_ordered_loads.cpp
         core/jit_vector_round_int16.cpp core/window_trace.cpp)
