@@ -36,12 +36,14 @@ struct LargeImageAdmission {
     u64 bytes{};
     u64 max_allocation_size{}; ///< maxMemoryAllocationSize, 0 when the device reports none.
     u64 free_bytes{};          ///< The heap's budget less its usage, or the heap itself.
+    u64 admitted_bytes{};      ///< What the images admitted over the limit hold right now.
     bool unified_memory{};     ///< Integrated: the device's memory is the host's.
     bool sparse_residency{};   ///< Sparse images can bind it a layer or block at a time.
 };
 
-/// The share of the free memory one admitted image may take, so the rest of the frame keeps room
-/// and a small machine falls back to a compacted image rather than swapping under the game.
+/// The share of the free memory the admitted images may take between them, so the rest of the frame
+/// keeps room and a small machine falls back to a compacted image rather than swapping under the
+/// game. Two arrays asking together must not take half of what is free.
 constexpr u64 LargeImageFreeShare = 4;
 
 constexpr LargeImagePlan AdmitLargeImage(const LargeImageAdmission& admission) {
@@ -50,7 +52,8 @@ constexpr LargeImagePlan AdmitLargeImage(const LargeImageAdmission& admission) {
     }
     if (!admission.unified_memory || admission.sparse_residency ||
         admission.max_allocation_size == 0 || admission.bytes > admission.max_allocation_size ||
-        admission.bytes > admission.free_bytes / LargeImageFreeShare) {
+        admission.admitted_bytes + admission.bytes >
+            admission.free_bytes / LargeImageFreeShare) {
         return LargeImagePlan::Reject;
     }
     return LargeImagePlan::Admit;

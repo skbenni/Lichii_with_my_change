@@ -70,12 +70,14 @@ TEST_CASE("A dense image over the limit is admitted only where the memory is its
     constexpr u64 terrain_texels = Texels(8192, 8192, 1, 68);
     constexpr u64 terrain_bytes = u64{1424} << 20;
     constexpr u64 gib = u64{1} << 30;
-    const auto admission = [&](u64 free_bytes, bool unified, bool sparse, u64 max_allocation) {
+    const auto admission = [&](u64 free_bytes, bool unified, bool sparse, u64 max_allocation,
+                               u64 admitted_bytes = 0) {
         LargeImageAdmission entry{};
         entry.texels = terrain_texels;
         entry.bytes = terrain_bytes;
         entry.max_allocation_size = max_allocation;
         entry.free_bytes = free_bytes;
+        entry.admitted_bytes = admitted_bytes;
         entry.unified_memory = unified;
         entry.sparse_residency = sparse;
         return entry;
@@ -95,6 +97,15 @@ TEST_CASE("A dense image over the limit is admitted only where the memory is its
     // A discrete card keeps today's limit, as does a device that can bind the image sparsely.
     CHECK(AdmitLargeImage(admission(24 * gib, false, false, 8 * gib)) == LargeImagePlan::Reject);
     CHECK(AdmitLargeImage(admission(24 * gib, true, true, 8 * gib)) == LargeImagePlan::Reject);
+
+    // The allowance is one share for the images admitted together, not one each: a second array of
+    // the same size does not fit beside the first once the two would pass a quarter of what is free.
+    CHECK(AdmitLargeImage(admission(9 * gib, true, false, 8 * gib, terrain_bytes)) ==
+          LargeImagePlan::Reject);
+    CHECK(AdmitLargeImage(admission(16 * gib, true, false, 8 * gib, terrain_bytes)) ==
+          LargeImagePlan::Admit);
+    CHECK(AdmitLargeImage(admission(4 * gib, true, false, 8 * gib, 2 * gib)) ==
+          LargeImagePlan::Reject);
 
     // And one allocation the driver cannot make, or does not report, is refused at any free memory.
     CHECK(AdmitLargeImage(admission(24 * gib, true, false, 1 * gib)) == LargeImagePlan::Reject);
