@@ -814,8 +814,21 @@ void ConfigurePerGame::BuildSettings() {
                               : tr("Capped at %1 · %2").arg(fps_text(value), global);
         });
     };
-    const auto add_resolution = [add_setting, watch, is_custom, scale](QVBoxLayout* section,
-                                                                       bool overview_row) {
+    const bool resolution_locked = Settings::ResolutionScaleLockedTo1X(title_id);
+    const QString resolution_lock_reason =
+        tr("Keeps turf points and special gauge gain accurate.");
+    const auto resolution_lock_badge = [] {
+        return SmallBadge(tr("Locked to 1x"), Color::Control(), Color::Text());
+    };
+    const auto add_resolution = [add_setting, watch, is_custom, scale, resolution_locked,
+                                 resolution_lock_reason, resolution_lock_badge](
+                                    QVBoxLayout* section, bool overview_row) {
+        if (resolution_locked) {
+            SettingsPage::AddRow(section, tr("Resolution"), resolution_lock_reason,
+                                 QStringLiteral("monitor"), Tints::Gold(),
+                                 resolution_lock_badge());
+            return;
+        }
         auto* detail =
             add_setting(section, Settings::values.resolution_setup, tr("Resolution"), {},
                         QStringLiteral("monitor"), Tints::Gold());
@@ -1087,6 +1100,14 @@ void ConfigurePerGame::BuildSettings() {
         },
         {QStringLiteral("mkw_30fps"), QStringLiteral("mkw_60fps"),
          QStringLiteral("hyrule_30fps")});
+    if (resolution_locked) {
+        settings_page->SetAdvancedBuilder(
+            graphics, [this, graphics, resolution_lock_reason, resolution_lock_badge] {
+                settings_page->AddAdvancedRow(graphics, QStringLiteral("resolution_setup"),
+                                              tr("Resolution"), resolution_lock_reason,
+                                              resolution_lock_badge());
+            });
+    }
     settings_page->SetAdvancedSections(
         system_category,
         {
