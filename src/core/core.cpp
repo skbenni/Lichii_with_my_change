@@ -442,7 +442,7 @@ struct System::Impl {
     }
 
     SystemResultStatus SetupForApplicationProcess(
-        System& system, Frontend::EmuWindow& emu_window, u64 program_id,
+        System& system, Frontend::EmuWindow& emu_window, u64 application_program_id,
         std::shared_ptr<const Service::SystemDataView> isolated_system_data = {}) {
         if (profile_manager->IsScratch() != (isolated_system_data != nullptr)) {
             LOG_ERROR(Core, "Isolated system data and a scratch profile must be selected together");
@@ -469,7 +469,7 @@ struct System::Impl {
         }
 
         host1x_core.emplace(system);
-        VideoCore::CreateGPU(gpu_core, emu_window, system, program_id);
+        VideoCore::CreateGPU(gpu_core, emu_window, system, application_program_id);
         if (!gpu_core)
             return SystemResultStatus::ErrorVideoCore;
 
