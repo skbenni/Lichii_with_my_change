@@ -32,8 +32,8 @@ QColor Secondary() {
 
 class LoadingButton final : public QAbstractButton {
 public:
-    LoadingButton(const QString& text, QString icon, bool accent, QWidget* parent)
-        : QAbstractButton(parent), icon_name(std::move(icon)), accent(accent) {
+    LoadingButton(const QString& text, QString icon, bool accent_, QWidget* parent)
+        : QAbstractButton(parent), icon_name(std::move(icon)), accent(accent_) {
         setText(text);
         setFixedHeight(42);
         setCursor(Qt::PointingHandCursor);

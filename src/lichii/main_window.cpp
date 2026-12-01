@@ -6161,8 +6161,8 @@ void MainWindow::ConvertPackageToNup(const std::string& game_path) {
         [this, source = std::make_shared<FileSys::Nup::GameSource>(std::move(*source)), archive,
          options](const NupJobProgress& report,
                   const std::atomic_bool* cancel) -> std::function<void()> {
-            std::string error;
-            const auto result = FileSys::Nup::ConvertToNup(
+            std::string convert_error;
+            const auto convert_result = FileSys::Nup::ConvertToNup(
                 *source, archive, options,
                 [&](FileSys::Nup::ConvertStep step, const FileSys::Nup::PackProgress& p) {
                     report(step == FileSys::Nup::ConvertStep::Extract
@@ -6170,9 +6170,9 @@ void MainWindow::ConvertPackageToNup(const std::string& game_path) {
                                : tr("Step 2 of 2 · Packing the NUP"),
                            p);
                 },
-                cancel, &error);
-            return [this, result, error, archive] {
-                switch (result) {
+                cancel, &convert_error);
+            return [this, convert_result, convert_error, archive] {
+                switch (convert_result) {
                 case FileSys::Nup::PackResult::Success:
                     ArchiveNotice(
                         this, tr("Conversion Complete"),
@@ -6187,7 +6187,7 @@ void MainWindow::ConvertPackageToNup(const std::string& game_path) {
                 case FileSys::Nup::PackResult::InvalidSource:
                 case FileSys::Nup::PackResult::IoError:
                     ArchiveNotice(this, tr("Conversion Failed"),
-                                          QString::fromStdString(error), ArchiveTone::Error);
+                                  QString::fromStdString(convert_error), ArchiveTone::Error);
                     break;
                 }
             };

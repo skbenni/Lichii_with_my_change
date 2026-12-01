@@ -227,8 +227,8 @@ private:
 
 class ActionTile final : public HoverButton {
 public:
-    ActionTile(QAction* action, QString icon, const QString& label, QWidget* parent)
-        : HoverButton(parent), action(action), icon_name(std::move(icon)) {
+    ActionTile(QAction* action_, QString icon, const QString& label, QWidget* parent)
+        : HoverButton(parent), action(action_), icon_name(std::move(icon)) {
         setText(label);
         setAccessibleName(label);
         setFixedSize(62, 81);
@@ -265,8 +265,8 @@ private:
 
 class FeatureChip final : public HoverButton {
 public:
-    FeatureChip(QAction* action, QString icon, const QString& label, QWidget* parent)
-        : HoverButton(parent), action(action), icon_name(std::move(icon)) {
+    FeatureChip(QAction* action_, QString icon, const QString& label, QWidget* parent)
+        : HoverButton(parent), action(action_), icon_name(std::move(icon)) {
         setText(label);
         setAccessibleName(label);
         setFont(Font(13, 600));
@@ -307,7 +307,7 @@ private:
 
 class SettingsRow final : public HoverButton {
 public:
-    SettingsRow(QAction* action, QWidget* parent) : HoverButton(parent), action(action) {
+    SettingsRow(QAction* action_, QWidget* parent) : HoverButton(parent), action(action_) {
         setText(InGameMenu::tr("All game settings"));
         setAccessibleName(text());
         setFixedHeight(46);
@@ -343,7 +343,7 @@ private:
 
 class PanelFrame final : public QWidget {
 public:
-    PanelFrame(int radius, QWidget* parent) : QWidget(parent), radius(radius) {}
+    PanelFrame(int radius_, QWidget* parent) : QWidget(parent), radius(radius_) {}
 
 protected:
     void paintEvent(QPaintEvent*) override {
@@ -378,11 +378,12 @@ protected:
 
 class VolumeTrack final : public QAbstractSlider {
 public:
-    VolumeTrack(int length, int knob, QWidget* parent) : QAbstractSlider(parent), knob(knob) {
+    VolumeTrack(int length, int knob_, QWidget* parent)
+        : QAbstractSlider(parent), knob(knob_) {
         setOrientation(Qt::Horizontal);
         setRange(0, 200);
         setPageStep(5);
-        setFixedSize(length, knob);
+        setFixedSize(length, knob_);
         setFocusPolicy(Qt::TabFocus);
         setCursor(Qt::PointingHandCursor);
         setAccessibleName(InGameMenu::tr("Volume"));

@@ -47,8 +47,8 @@ private:
 
 class BarChip final : public QWidget {
 public:
-    BarChip(QString icon, const QColor& ink, QWidget* parent)
-        : QWidget(parent), icon_name(std::move(icon)), ink(ink) {
+    BarChip(QString icon, const QColor& ink_, QWidget* parent)
+        : QWidget(parent), icon_name(std::move(icon)), ink(ink_) {
         setFixedHeight(26);
     }
 

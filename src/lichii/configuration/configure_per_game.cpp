@@ -781,9 +781,9 @@ void ConfigurePerGame::BuildSettings() {
         return source != nullptr && source->property("custom").toBool();
     };
     const auto scale = [](Settings::ResolutionSetup setup) {
-        Settings::ResolutionScalingInfo info{};
-        Settings::TranslateResolutionInfo(setup, info);
-        return info.up_factor;
+        Settings::ResolutionScalingInfo scaling_info{};
+        Settings::TranslateResolutionInfo(setup, scaling_info);
+        return scaling_info.up_factor;
     };
     const auto fps_text = [](u16 value) {
         return value == 0 ? tr("Auto") : tr("%1 FPS").arg(value);
@@ -841,31 +841,31 @@ void ConfigurePerGame::BuildSettings() {
             if (!is_custom(setup)) {
                 return tr("Follows global · global is %1").arg(global);
             }
-            Settings::ResolutionScalingInfo info{};
-            Settings::TranslateResolutionInfo(setup.GetValue(), info);
+            Settings::ResolutionScalingInfo scaling_info{};
+            Settings::TranslateResolutionInfo(setup.GetValue(), scaling_info);
             return tr("%1× · %2p handheld / %3p docked · global is %4")
-                .arg(info.up_factor)
-                .arg(720 * info.up_factor)
-                .arg(1080 * info.up_factor)
+                .arg(scaling_info.up_factor)
+                .arg(720 * scaling_info.up_factor)
+                .arg(1080 * scaling_info.up_factor)
                 .arg(global);
         });
     };
-    const auto add_content = [this, mods, updates](QVBoxLayout* content, bool details) {
+    const auto add_content = [this, mods, updates](QVBoxLayout* content, bool show_details) {
         auto* manage_mods = SettingsPage::Manage(tr("Manage"));
         connect(manage_mods, &QAbstractButton::clicked, this,
                 [this, mods] { settings_page->SetCategory(mods); });
         auto* mods_detail = SettingsPage::AddRow(
             content, tr("Mods and cheats"),
-            details ? tr("Manage installed mods and cheats") : QString{},
+            show_details ? tr("Manage installed mods and cheats") : QString{},
             QStringLiteral("puzzle-piece"), Tints::Blue(), manage_mods);
-        if (details) {
+        if (show_details) {
             mods_summaries.append(mods_detail);
         }
         auto* manage_updates = SettingsPage::Manage(tr("Manage"));
         connect(manage_updates, &QAbstractButton::clicked, this,
                 [this, updates] { settings_page->SetCategory(updates); });
         SettingsPage::AddRow(content, tr("Updates and DLC"),
-                             details ? tr("Review installed updates and DLC") : QString{},
+                             show_details ? tr("Review installed updates and DLC") : QString{},
                              QStringLiteral("cloud-arrow-down"), Color::Accent(), manage_updates);
         UpdateModsSummary();
     };

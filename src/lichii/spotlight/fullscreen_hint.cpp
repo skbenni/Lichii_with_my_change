@@ -29,12 +29,12 @@ int KeyWidth(const QString& key) {
 
 } // namespace
 
-FullscreenHint::FullscreenHint(Kind kind, QWidget* parent)
-    : QWidget(parent, Flags(kind)), kind(kind), timer(new QTimer(this)),
+FullscreenHint::FullscreenHint(Kind kind_, QWidget* parent)
+    : QWidget(parent, Flags(kind_)), kind(kind_), timer(new QTimer(this)),
       fade(new QPropertyAnimation(this, "windowOpacity", this)) {
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
-    if (kind == Kind::Controls) {
+    if (kind_ == Kind::Controls) {
         setFixedHeight(77);
         setMouseTracking(true);
     } else {

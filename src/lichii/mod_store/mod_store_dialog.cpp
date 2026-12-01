@@ -181,7 +181,7 @@ QPixmap CachedIcon(QStringView name, int size, const QColor& color, qreal ratio)
 
 class Picture {
 public:
-    Picture(int radius, bool crop) : radius(radius), crop(crop) {}
+    Picture(int radius_, bool crop_) : radius(radius_), crop(crop_) {}
 
     void Set(QImage value) {
         source = std::move(value);
@@ -258,8 +258,8 @@ QIcon RoundedGameIcon(const QIcon& icon) {
 
 class PillCombo final : public QComboBox {
 public:
-    explicit PillCombo(QWidget* parent, int max_width = 320)
-        : QComboBox(parent), max_width(max_width) {
+    explicit PillCombo(QWidget* parent, int max_width_ = 320)
+        : QComboBox(parent), max_width(max_width_) {
         setFont(Spotlight::Font(13, QFont::DemiBold));
         setFixedHeight(36);
         setCursor(Qt::PointingHandCursor);
@@ -443,10 +443,10 @@ private:
 
 class ModCard final : public QAbstractButton {
 public:
-    ModCard(const QString& title, QString subtitle, QString source, QString verification,
+    ModCard(const QString& title, QString subtitle_, QString source_, QString verification_,
             QWidget* parent)
-        : QAbstractButton(parent), subtitle(std::move(subtitle)), source(std::move(source)),
-          verification(std::move(verification)) {
+        : QAbstractButton(parent), subtitle(std::move(subtitle_)), source(std::move(source_)),
+          verification(std::move(verification_)) {
         setText(title);
         setAccessibleName(title);
         setCursor(Qt::PointingHandCursor);

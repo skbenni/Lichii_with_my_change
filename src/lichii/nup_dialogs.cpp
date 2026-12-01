@@ -1332,10 +1332,10 @@ void NupConvertDialog::UpdateIconPreview() {
 }
 
 NxConvertDialog::NxConvertDialog(const QString& source, std::vector<ArchivePackage> related,
-                                 std::filesystem::path archive, bool offer_nup, QWidget* parent)
+                                 std::filesystem::path archive_, bool offer_nup, QWidget* parent)
     : ArchiveConvertDialog(Format::Nx, offer_nup, parent) {
     AddFiles(tr("Also pack these, found in the same folder"), std::move(related), source,
-             std::move(archive), false, 0, tr("Convert to NX"));
+             std::move(archive_), false, 0, tr("Convert to NX"));
 }
 
 ArchiveEditDialog::ArchiveEditDialog(Format format_, const std::filesystem::path& archive,
