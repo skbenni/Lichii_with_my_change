@@ -24,6 +24,7 @@ struct FileReference : public Common::IntrusiveListBaseNode<FileReference> {
     std::optional<u64> size;
     std::shared_ptr<Common::FS::IOFile> file{};
     bool detached{};
+    bool wrote{};
 };
 
 class RealVfsFile;
@@ -58,6 +59,11 @@ private:
     };
     using FileCache = std::map<std::string, CacheEntry, std::less<>>;
     FileCache cache;
+    struct WritebackObserver {
+        std::string path;
+        std::weak_ptr<std::atomic_bool> failed;
+    };
+    std::vector<WritebackObserver> writeback_observers;
     ReferenceListType open_references;
     ReferenceListType closed_references;
     std::mutex list_lock;
@@ -81,6 +87,7 @@ private:
     Result DeleteFileWithResult(std::string_view path);
     void DetachReferenceLocked(FileCache::iterator entry);
     void CloseReferenceLocked(FileReference& reference);
+    void CloseFileLocked(FileReference& reference);
     void EvictSingleReferenceLocked();
     void InsertReferenceIntoListLocked(FileReference& reference);
     void RemoveReferenceFromListLocked(FileReference& reference);
@@ -120,6 +127,8 @@ public:
     RealVfsDirectory(RealVfsFilesystem& base, const std::string& path,
                      OpenMode perms = OpenMode::Read);
     ~RealVfsDirectory() override;
+
+    std::shared_ptr<const std::atomic_bool> WatchWritebackErrors() override;
 
     VirtualFile GetFileRelative(std::string_view relative_path) const override;
     VirtualDir GetDirectoryRelative(std::string_view relative_path) const override;
