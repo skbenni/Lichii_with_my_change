@@ -1,40 +1,4 @@
 {
-  "summary": "Meet the Spotlight launcher, play select Switch 2 games online through Nextendo, and find more Switch 2 mods.",
-  "changes": [
-    {
-      "icon": "apps",
-      "title": "Spotlight launcher",
-      "body": "Filter the library by platform, search and launch games, and use the redesigned settings and Mod Store. Press Ctrl+G to open the in-game menu."
-    },
-    {
-      "icon": "globe",
-      "title": "Switch 2 online play through Nextendo",
-      "body": "Use Mario Kart World 1.8.0 or The Legend of Zelda: Ocarina of Time 1.1.1. Spotlight shows the supported game version. If it asks you to sign in again for NextRupees, reconnect your Nextendo account."
-    },
-    {
-      "icon": "gamepad",
-      "title": "Splatoon 2 and 3 use native resolution",
-      "body": "Both games now run at 1x so resolution scaling does not inflate turf points or charge specials too fast. Your saved resolution settings stay unchanged."
-    },
-    {
-      "icon": "download",
-      "title": "More Switch 2 mods",
-      "body": "The Mod Store can import more GameBanana listings for Switch 2, including mods marked for Kirby and the Forgotten Land's Switch 2 Edition. The live catalogue updates separately."
-    },
-    {
-      "icon": "cpu",
-      "title": "Faster shaders on Apple Silicon",
-      "body": "The bundled MoltenVK reduces the cost of precise shader math. Ocarina of Time can run faster on affected Macs."
-    },
-    {
-      "icon": "layers",
-      "title": "Ocarina of Time and Fast Fusion upscaling",
-      "body": "Ocarina of Time keeps its upscaling history while the camera moves and scales smaller tonemaps in No Sharpening mode. Fast Fusion uses the corrected race upscaler."
-    },
-    {
-      "icon": "bug",
-      "title": "Graphics and stability fixes",
-      "body": "This build fixes lost texture writes in Fire Emblem: Fortune's Weave, a stream buffer wrap that could overwrite data still in use, and several Vulkan presentation stalls."
-    }
-  ]
+  "summary": "",
+  "changes": []
 }

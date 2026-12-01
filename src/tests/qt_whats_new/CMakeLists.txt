@@ -14,6 +14,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Test)
 
 add_executable(whats_new_tests
     whats_new.cpp
+    whats_new_test_notes.qrc
     ../../lichii/whats_new_dialog.cpp
     ../../lichii/whats_new_dialog.h
     ../../lichii/spotlight/dialog.cpp

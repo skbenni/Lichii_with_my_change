@@ -1,5 +1,94 @@
 [
   {
+    "build": 453,
+    "date": "2026-12-01",
+    "summary": "Meet the Spotlight launcher, play select Switch 2 games online through Nextendo, and find more Switch 2 mods.",
+    "changes": [
+      {
+        "icon": "apps",
+        "title": "Spotlight launcher",
+        "body": "Filter the library by platform, search and launch games, and use the redesigned settings and Mod Store. Press Ctrl+G to open the in-game menu."
+      },
+      {
+        "icon": "globe",
+        "title": "Switch 2 online play through Nextendo",
+        "body": "Use Mario Kart World 1.8.0 or The Legend of Zelda: Ocarina of Time 1.1.1. Spotlight shows the supported game version. If it asks you to sign in again for NextRupees, reconnect your Nextendo account."
+      },
+      {
+        "icon": "gamepad",
+        "title": "Splatoon 2 and 3 use native resolution",
+        "body": "Both games now run at 1x so resolution scaling does not inflate turf points or charge specials too fast. Your saved resolution settings stay unchanged."
+      },
+      {
+        "icon": "download",
+        "title": "More Switch 2 mods",
+        "body": "The Mod Store can import more GameBanana listings for Switch 2, including mods marked for Kirby and the Forgotten Land's Switch 2 Edition. The live catalogue updates separately."
+      },
+      {
+        "icon": "cpu",
+        "title": "Faster shaders on Apple Silicon",
+        "body": "The bundled MoltenVK reduces the cost of precise shader math. Ocarina of Time can run faster on affected Macs."
+      },
+      {
+        "icon": "layers",
+        "title": "Ocarina of Time and Fast Fusion upscaling",
+        "body": "Ocarina of Time keeps its upscaling history while the camera moves and scales smaller tonemaps in No Sharpening mode. Fast Fusion uses the corrected race upscaler."
+      },
+      {
+        "icon": "bug",
+        "title": "Graphics and stability fixes",
+        "body": "This build fixes lost texture writes in Fire Emblem: Fortune's Weave, a stream buffer wrap that could overwrite data still in use, and several Vulkan presentation stalls."
+      }
+    ]
+  },
+  {
+    "build": 410,
+    "date": "2026-11-25",
+    "summary": "Kirby boots on AMD, older GeForce cards render correctly again, and some games run faster.",
+    "changes": [
+      {
+        "icon": "gamepad",
+        "title": "Kirby and the Forgotten Land",
+        "body": "The Nintendo Switch 2 Edition no longer crashes at launch on affected AMD GPUs. Garbled loading text is also fixed."
+      },
+      {
+        "icon": "bug",
+        "title": "Graphics on older GeForce cards",
+        "body": "Fixes corruption on NVIDIA GeForce GTX 10-series and older cards. Your shader cache rebuilds once after updating."
+      },
+      {
+        "icon": "cpu",
+        "title": "Faster gameplay",
+        "body": "Ocarina of Time and Donkey Kong Bananza run faster in some scenes, and crowded scenes in Fire Emblem: Fortune's Weave can run more smoothly. Gains vary with your hardware and settings."
+      },
+      {
+        "icon": "clock",
+        "title": "Faster first-time shader compiles",
+        "body": "Some large shaders compile faster when you first encounter them, reducing stalls in games such as Ocarina of Time."
+      },
+      {
+        "icon": "apps",
+        "title": "Keep your window size",
+        "body": "Turn on View → Preserve Window Size Across Sessions to stop Lichii from resizing your window when a game starts."
+      },
+      {
+        "icon": "layers",
+        "title": "Safer NUP metadata edits",
+        "body": "Changing an NUP's name, version, or icon no longer strips the Build IDs used to match patches and cheats."
+      },
+      {
+        "icon": "gamepad",
+        "title": "More game graphics fixes",
+        "body": "Restores correct colors in Xenoblade Chronicles 2's Switch 2 Edition. Mario Kart World avoids a crash from an oversized lightmap on some low-VRAM GPUs."
+      },
+      {
+        "icon": "bug",
+        "title": "Album, HDR, and multiplayer fixes",
+        "body": "Album screenshots show thumbnails again. Games get notified when HDR turns on, and multiplayer rooms can connect over Tailscale and WireGuard."
+      }
+    ]
+  },
+  {
     "build": 386,
     "date": "2026-11-22",
     "summary": "Browse mods in Lichii, get back the FPS lost in build 366, and try new frame generation options.",

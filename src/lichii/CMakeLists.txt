@@ -251,6 +251,7 @@ add_executable(lichii
     user_data_migration.h user_data_migration.cpp
 
     lichii.qrc
+    whats_new.qrc
     lichii.rc
     migration_dialog.h migration_dialog.cpp
     nup_dialogs.h nup_dialogs.cpp
