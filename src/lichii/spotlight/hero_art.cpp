@@ -256,6 +256,11 @@ void HeroArt::Finish(const Lookup& lookup, const QImage& image, const QStringLis
 }
 
 void HeroArt::Paint(QPainter& painter, const QRectF& bounds, const QImage& image) {
+    Paint(painter, bounds, image, Color::Window());
+}
+
+void HeroArt::Paint(QPainter& painter, const QRectF& bounds, const QImage& image,
+                    const QColor& window) {
     if (image.isNull() || bounds.isEmpty()) {
         return;
     }
@@ -274,9 +279,9 @@ void HeroArt::Paint(QPainter& painter, const QRectF& bounds, const QImage& image
         painter.drawImage(target, image);
         const QRectF edge(target.topLeft(), QSizeF(target.width() * 0.4, target.height()));
         QLinearGradient fade(edge.topLeft(), edge.topRight());
-        auto clear = Color::Window();
+        auto clear = window;
         clear.setAlpha(0);
-        fade.setColorAt(0, Color::Window());
+        fade.setColorAt(0, window);
         fade.setColorAt(1, clear);
         painter.fillRect(edge, fade);
     }

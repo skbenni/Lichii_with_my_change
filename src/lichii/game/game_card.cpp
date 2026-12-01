@@ -51,9 +51,9 @@ QPixmap SoftShadow(QSizeF size, qreal radius, int blur, const QColor& color, qre
 
 void PaintShadow(QPainter& painter, const QRectF& rect, qreal radius, int blur, int offset,
                  const QColor& color) {
-    painter.drawPixmap(rect.topLeft() + QPointF(-blur, offset - blur),
-                       SoftShadow(rect.size(), radius, blur, color,
-                                  painter.device()->devicePixelRatioF()));
+    ArtworkImage::DrawPixmap(
+        painter, rect.topLeft() + QPointF(-blur, offset - blur),
+        SoftShadow(rect.size(), radius, blur, color, painter.device()->devicePixelRatioF()));
 }
 
 } // namespace

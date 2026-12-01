@@ -43,6 +43,9 @@ public:
     // Draws art sharp into bounds: wide art covers them, narrower art fills their height on the
     // right and fades out to the left.
     static void Paint(QPainter& painter, const QRectF& bounds, const QImage& image);
+    // The same with the window colour given, for painting off the GUI thread.
+    static void Paint(QPainter& painter, const QRectF& bounds, const QImage& image,
+                      const QColor& window);
     // A faint average colour of the icon, for a game without art.
     static QColor Tint(const QPixmap& icon);
 
