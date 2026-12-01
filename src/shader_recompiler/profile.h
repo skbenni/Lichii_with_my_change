@@ -46,6 +46,7 @@ struct Profile {
     bool support_workgroup_layout_8bit_access{};
     bool support_workgroup_layout_16bit_access{};
     bool support_shader_quad_control{};
+    bool support_maximal_reconvergence{};
     bool support_quad_shuffles{};
     bool support_vote{};
     bool support_shuffle_relative{};

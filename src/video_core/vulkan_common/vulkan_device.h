@@ -783,6 +783,12 @@ FN_MAX_LIMIT_LIST
         return cooperative_hmma_16x16x16;
     }
 
+    /// Returns true if the device supports VK_KHR_shader_maximal_reconvergence.
+    bool IsKhrShaderMaximalReconvergenceSupported() const {
+        return extensions.shader_maximal_reconvergence &&
+               features.shader_maximal_reconvergence.shaderMaximalReconvergence;
+    }
+
     /// Returns true if the device supports VK_KHR_shader_quad_control.
     bool IsKhrShaderQuadControlSupported() const {
         return extensions.shader_quad_control && features.shader_quad_control.shaderQuadControl;
