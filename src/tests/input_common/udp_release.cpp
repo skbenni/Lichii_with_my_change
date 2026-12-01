@@ -184,6 +184,15 @@ struct PadPollers {
     Probe touch;
 };
 
+// EmulatedConsole::SetTouchParams reads UDP touch without a guid, port or pad, so they are 0.
+// UDPClient mirrors the touch of the first server's pad 0 there.
+constexpr std::string_view console_touch_params = "axis_x:17,axis_y:18,button:65536";
+constexpr int console_touch_button = 65536;
+
+bool ConsoleTouched(Probe& console_touch) {
+    return console_touch.Last().touch_status.pressed.value;
+}
+
 bool WaitFor(auto predicate, std::chrono::steady_clock::duration timeout) {
     const auto end = std::chrono::steady_clock::now() + timeout;
     while (!predicate()) {
@@ -211,26 +220,29 @@ TEST_CASE("DSU silence releases only the silent pad and accepts input again", "[
     InputCommon::InputFactory factory{client};
     PadPollers first{factory, first_server.Port(), 0};
     PadPollers second{factory, second_server.Port(), 4};
+    Probe console_touch{factory, PadIdentifier{}, console_touch_params};
     SCOPE_EXIT {
         Settings::values.udp_input_servers.SetValue("");
         client->ReloadSockets();
     };
     first_server.SetSending(true);
     second_server.SetSending(true);
-    REQUIRE(WaitFor([&] { return first.Held() && second.Held(); }, 8s));
+    REQUIRE(WaitFor([&] { return first.Held() && second.Held() && ConsoleTouched(console_touch); },
+                    8s));
     const auto first_updates = first.circle.Updates();
     const auto second_updates = second.motion.Updates();
 
     first_server.SetSending(false);
-    REQUIRE(WaitFor([&] { return first.Released(); }, 7s));
+    REQUIRE(WaitFor([&] { return first.Released() && !ConsoleTouched(console_touch); }, 7s));
     first.CheckReleased(*client);
+    CHECK_FALSE(client->GetButton(PadIdentifier{}, console_touch_button));
     CHECK(first.circle.Updates() == first_updates + 1);
     CHECK(second.Held());
     CHECK(second.circle.Updates() == 1);
     CHECK(second.motion.Updates() > second_updates);
 
     first_server.SetSending(true);
-    REQUIRE(WaitFor([&] { return first.Held(); }, 5s));
+    REQUIRE(WaitFor([&] { return first.Held() && ConsoleTouched(console_touch); }, 5s));
     CHECK(second.Held());
     CHECK(first.motion.Last().motion_status.delta_timestamp < 1'000'000);
 }
@@ -246,8 +258,9 @@ TEST_CASE("DSU reload releases inputs before any new sample arrives", "[udp_rele
     const auto client = std::make_shared<DSU::UDPClient>("cemuhookudp");
     InputCommon::InputFactory factory{client};
     PadPollers pad{factory, server.Port(), 0};
+    Probe console_touch{factory, PadIdentifier{}, console_touch_params};
     server.SetSending(true);
-    REQUIRE(WaitFor([&] { return pad.Held(); }, 8s));
+    REQUIRE(WaitFor([&] { return pad.Held() && ConsoleTouched(console_touch); }, 8s));
     const auto updates = pad.circle.Updates();
     server.SetSending(false);
 
@@ -259,4 +272,6 @@ TEST_CASE("DSU reload releases inputs before any new sample arrives", "[udp_rele
 
     pad.CheckReleased(*client);
     CHECK(pad.circle.Updates() == updates + 1);
+    CHECK_FALSE(ConsoleTouched(console_touch));
+    CHECK_FALSE(client->GetButton(PadIdentifier{}, console_touch_button));
 }
