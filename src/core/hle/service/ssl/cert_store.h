@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -42,6 +43,8 @@ private:
     /// because the provider can be turned on or off while a game runs.
     template <typename F>
     void ForEachCertificate(std::span<const CaCertificateId> certs, bool provider, F&& f);
+    void LogRequest(std::string_view call, std::span<const CaCertificateId> certificate_ids,
+                    bool provider);
     Result GetCertificateBufSize(u32* out_size, u32* out_num_entries,
                                  std::span<const CaCertificateId> certificate_ids, bool provider);
 

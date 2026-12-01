@@ -3,6 +3,11 @@
 
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <string>
+#include <vector>
+
+#include <fmt/ranges.h>
+
 #include "common/alignment.h"
 #include "common/nextendo.h"
 #include "common/nextendo_switch2.h"
@@ -138,9 +143,25 @@ void CertStore::ForEachCertificate(std::span<const CaCertificateId> certificate_
     }
 }
 
+void CertStore::LogRequest(std::string_view call, std::span<const CaCertificateId> certificate_ids,
+                           bool provider) {
+    std::vector<s32> requested;
+    for (const auto certificate_id : certificate_ids) {
+        requested.push_back(static_cast<s32>(certificate_id));
+    }
+    std::vector<s32> returned;
+    this->ForEachCertificate(certificate_ids, provider, [&](const auto& entry) {
+        returned.push_back(static_cast<s32>(entry.first));
+    });
+    LOG_INFO(Service_SSL, "{}: ids [{}] -> {} entries [{}], provider root {}", call,
+             fmt::join(requested, ", "), returned.size(), fmt::join(returned, ", "),
+             provider ? "added" : "no");
+}
+
 Result CertStore::GetCertificates(u32* out_num_entries, std::span<u8> out_data,
                                   std::span<const CaCertificateId> certificate_ids) {
     const bool provider = Common::Nextendo::OnlinePlayActive();
+    LogRequest("GetCertificates", certificate_ids, provider);
 
     // Ensure the buffer is large enough to hold the output.
     u32 required_size;
@@ -188,8 +209,9 @@ Result CertStore::GetCertificates(u32* out_num_entries, std::span<u8> out_data,
 
 Result CertStore::GetCertificateBufSize(u32* out_size, u32* out_num_entries,
                                         std::span<const CaCertificateId> certificate_ids) {
-    return GetCertificateBufSize(out_size, out_num_entries, certificate_ids,
-                                 Common::Nextendo::OnlinePlayActive());
+    const bool provider = Common::Nextendo::OnlinePlayActive();
+    LogRequest("GetCertificateBufSize", certificate_ids, provider);
+    return GetCertificateBufSize(out_size, out_num_entries, certificate_ids, provider);
 }
 
 Result CertStore::GetCertificateBufSize(u32* out_size, u32* out_num_entries,
