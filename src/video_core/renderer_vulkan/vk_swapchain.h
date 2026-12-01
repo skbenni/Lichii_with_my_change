@@ -142,6 +142,11 @@ public:
         return is_outdated;
     }
 
+    /// The next frame recreates the swapchain before acquiring.
+    void MarkOutdated() {
+        is_outdated = true;
+    }
+
     /// A present after its frame's copy was submitted found the surface lost: the next frame
     /// recreates the surface and the swapchain first.
     void MarkSurfaceLost() {

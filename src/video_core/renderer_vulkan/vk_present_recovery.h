@@ -43,10 +43,13 @@ enum class PresentResult {
     Shown,       ///< VK_SUCCESS or VK_SUBOPTIMAL_KHR: the present id can be waited for.
     OutOfDate,   ///< Refused: recreate the swapchain for the next frame.
     SurfaceLost, ///< Refused: recreate the surface and the swapchain for the next frame.
+    NotQueued,   ///< Out of memory: the present may not have been queued at all, leaving its
+                 ///< semaphore signalled and its image acquired. Recreate for the next frame.
     Failed,      ///< Anything else: logged, the frame counts as not shown.
 };
 
-/// A refused present still waits on its semaphores, so none of these leaves a wait behind.
+/// A refused present (OutOfDate, SurfaceLost) still waits on its semaphores, so it leaves no wait
+/// behind; an out of memory one may not, and only a new swapchain lets go of what it held.
 constexpr PresentResult ClassifyPresent(VkResult result) {
     switch (result) {
     case VK_SUCCESS:
@@ -56,31 +59,53 @@ constexpr PresentResult ClassifyPresent(VkResult result) {
         return PresentResult::OutOfDate;
     case VK_ERROR_SURFACE_LOST_KHR:
         return PresentResult::SurfaceLost;
+    case VK_ERROR_OUT_OF_HOST_MEMORY:
+    case VK_ERROR_OUT_OF_DEVICE_MEMORY:
+        return PresentResult::NotQueued;
     default:
         return PresentResult::Failed;
     }
 }
 
-/// Errors the present loop recovers from by recreating the swapchain, or by discarding the frame
-/// once its attempts run out.
+/// Errors the present loop recovers from by recreating the swapchain (or discarding the frame
+/// once its attempts run out). Out of memory is one: recreating after an out of memory present
+/// can run out again, and the frame is then discarded instead of the error ending the present
+/// thread. DiscardFrame itself still raises when the device cannot go idle, when a submit fails
+/// for a reason other than out of memory, or when the frame's replacement semaphore and fence
+/// cannot be created.
 constexpr bool RecoverableAtPresent(VkResult result) {
     switch (result) {
     case VK_ERROR_SURFACE_LOST_KHR:
     case VK_INCOMPLETE:
     case VK_ERROR_OUT_OF_DATE_KHR:
     case VK_ERROR_NATIVE_WINDOW_IN_USE_KHR:
+    case VK_ERROR_OUT_OF_HOST_MEMORY:
+    case VK_ERROR_OUT_OF_DEVICE_MEMORY:
         return true;
     default:
         return false;
     }
 }
 
+/// The swapchain has to be recreated before the next acquire.
+constexpr bool RecreateAfterPresent(PresentResult result) {
+    return result == PresentResult::OutOfDate || result == PresentResult::SurfaceLost ||
+           result == PresentResult::NotQueued;
+}
+
 enum class PresentEnd {
     Done,      ///< The attempt returned: its submit (or its own discard) retires the frame.
     Retired,   ///< A recoverable error after the copy was submitted: its fence retires the frame,
                ///< and the next frame recovers the surface.
-    Discarded, ///< Every attempt failed before submitting: the caller discards the frame.
+    Discarded, ///< Every attempt failed before submitting: the caller discards the frame, and
+               ///< the next frame recreates the swapchain, since the last attempt may have
+               ///< acquired an image (and signalled its semaphore) that nothing presents.
 };
+
+/// The next frame recreates the swapchain before acquiring.
+constexpr bool RecreateAfterEnd(PresentEnd end) {
+    return end != PresentEnd::Done;
+}
 
 /// Runs one frame's present attempts. `attempt(recreate, submitted)` recreates first when asked,
 /// then copies and presents, and sets `submitted` once the copy is queued. A recoverable error

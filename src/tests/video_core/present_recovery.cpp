@@ -113,7 +113,8 @@ struct FrameModel {
 /// The present thread's frame: `present` stands in for vkQueuePresentKHR's result, handled the
 /// way Swapchain::Present does (returned) or, with `throws_at_present`, raised after the submit.
 Vulkan::PresentEnd PresentFrame(FrameModel& frame, int failures_before_submit, VkResult present,
-                                bool throws_at_present) {
+                                bool throws_at_present,
+                                VkResult before_submit = VK_ERROR_OUT_OF_DATE_KHR) {
     const auto end = Vulkan::RunPresentAttempts<PresentError>(
         3, false,
         [&](bool recreate, bool& submitted) {
@@ -122,7 +123,7 @@ Vulkan::PresentEnd PresentFrame(FrameModel& frame, int failures_before_submit, V
             }
             if (failures_before_submit > 0) {
                 --failures_before_submit;
-                throw PresentError{VK_ERROR_OUT_OF_DATE_KHR};
+                throw PresentError{before_submit};
             }
             frame.Submit();
             submitted = true;
@@ -145,7 +146,15 @@ TEST_CASE("Present results map to the recovery each needs", "[video_core][presen
     REQUIRE(Vulkan::ClassifyPresent(VK_SUBOPTIMAL_KHR) == PresentResult::Shown);
     REQUIRE(Vulkan::ClassifyPresent(VK_ERROR_OUT_OF_DATE_KHR) == PresentResult::OutOfDate);
     REQUIRE(Vulkan::ClassifyPresent(VK_ERROR_SURFACE_LOST_KHR) == PresentResult::SurfaceLost);
+    REQUIRE(Vulkan::ClassifyPresent(VK_ERROR_OUT_OF_HOST_MEMORY) == PresentResult::NotQueued);
+    REQUIRE(Vulkan::ClassifyPresent(VK_ERROR_OUT_OF_DEVICE_MEMORY) == PresentResult::NotQueued);
     REQUIRE(Vulkan::ClassifyPresent(VK_ERROR_DEVICE_LOST) == PresentResult::Failed);
+
+    REQUIRE_FALSE(Vulkan::RecreateAfterPresent(PresentResult::Shown));
+    REQUIRE(Vulkan::RecreateAfterPresent(PresentResult::OutOfDate));
+    REQUIRE(Vulkan::RecreateAfterPresent(PresentResult::SurfaceLost));
+    REQUIRE(Vulkan::RecreateAfterPresent(PresentResult::NotQueued));
+    REQUIRE_FALSE(Vulkan::RecreateAfterPresent(PresentResult::Failed));
 }
 
 TEST_CASE("A present refused after the copy was submitted leaves no wait pending",
@@ -159,6 +168,34 @@ TEST_CASE("A present refused after the copy was submitted leaves no wait pending
             REQUIRE(frame.NoWaitPending());
             REQUIRE(frame.recreations == 0);
         }
+    }
+}
+
+TEST_CASE("An out of memory present keeps its frame and recreates before the next acquire",
+          "[video_core][present_recovery]") {
+    for (const VkResult present : {VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_OUT_OF_DEVICE_MEMORY}) {
+        CAPTURE(present);
+        FrameModel frame;
+        REQUIRE(PresentFrame(frame, 0, present, false) == Vulkan::PresentEnd::Done);
+        REQUIRE(frame.NoWaitPending());
+        REQUIRE(frame.recreations == 0);
+        REQUIRE(Vulkan::RecreateAfterPresent(Vulkan::ClassifyPresent(present)));
+    }
+}
+
+TEST_CASE("Running out of memory while recreating discards the frame instead of throwing",
+          "[video_core][present_recovery]") {
+    for (const VkResult result : {VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_OUT_OF_DEVICE_MEMORY}) {
+        CAPTURE(result);
+        FrameModel recovered;
+        REQUIRE(PresentFrame(recovered, 1, VK_SUCCESS, false, result) == Vulkan::PresentEnd::Done);
+        REQUIRE(recovered.recreations == 1);
+        REQUIRE(recovered.NoWaitPending());
+
+        FrameModel discarded;
+        REQUIRE(PresentFrame(discarded, 3, VK_SUCCESS, false, result) ==
+                Vulkan::PresentEnd::Discarded);
+        REQUIRE(discarded.NoWaitPending());
     }
 }
 
@@ -190,4 +227,44 @@ TEST_CASE("An error the present loop does not recover from propagates",
           "[video_core][present_recovery]") {
     FrameModel frame;
     REQUIRE_THROWS_AS(PresentFrame(frame, 0, VK_ERROR_DEVICE_LOST, true), PresentError);
+}
+
+TEST_CASE("Out of memory at the copy submit after every acquire recreates before the next acquire",
+          "[video_core][present_recovery]") {
+    // The swapchain's acquire semaphore: an acquire signals it, a copy submit waits on it, and a
+    // recreation replaces it. Acquiring with it still signalled is invalid.
+    bool acquire_signalled = false;
+    int invalid_acquires = 0;
+    const auto acquire = [&] {
+        invalid_acquires += acquire_signalled ? 1 : 0;
+        acquire_signalled = true;
+    };
+    FrameModel frame;
+    const auto end = Vulkan::RunPresentAttempts<PresentError>(
+        3, false,
+        [&](bool recreate, bool&) {
+            if (recreate) {
+                ++frame.recreations;
+                acquire_signalled = false;
+            }
+            acquire();
+            throw PresentError{VK_ERROR_OUT_OF_DEVICE_MEMORY};
+        },
+        Recoverable, [](const PresentError&) {});
+    REQUIRE(end == Vulkan::PresentEnd::Discarded);
+    frame.Submit();
+    REQUIRE(frame.NoWaitPending());
+    REQUIRE(frame.recreations == 2);
+
+    if (Vulkan::RecreateAfterEnd(end)) {
+        acquire_signalled = false;
+    }
+    acquire();
+    REQUIRE(invalid_acquires == 0);
+}
+
+TEST_CASE("Only a frame that ended on its own keeps the swapchain", "[video_core][present_recovery]") {
+    REQUIRE_FALSE(Vulkan::RecreateAfterEnd(Vulkan::PresentEnd::Done));
+    REQUIRE(Vulkan::RecreateAfterEnd(Vulkan::PresentEnd::Retired));
+    REQUIRE(Vulkan::RecreateAfterEnd(Vulkan::PresentEnd::Discarded));
 }
