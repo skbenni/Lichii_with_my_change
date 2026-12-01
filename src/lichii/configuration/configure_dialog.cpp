@@ -47,6 +47,7 @@
 #include "lichii/configuration/configure_applets.h"
 #include "lichii/configuration/configure_audio.h"
 #include "lichii/configuration/configure_cpu.h"
+#include "lichii/configuration/configure_debug.h"
 #include "lichii/configuration/configure_debug_tab.h"
 #include "lichii/configuration/configure_dialog.h"
 #include "lichii/configuration/configure_filesystem.h"
@@ -738,31 +739,59 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_,
                                  std::vector<VkDeviceInfo::Record>& vk_device_records,
                                  Core::System& system_, QtConfig& config_, bool enable_web_config)
     : QDialog(parent), ui{std::make_unique<Ui::ConfigureDialog>()}, registry(registry_),
-      config{config_}, auto_preset{config.IsAutoGraphicsPreset()},
-      system{system_}, devices{vk_device_records}, input_subsystem{input_subsystem_},
+      config{config_}, auto_preset{config.IsAutoGraphicsPreset()}, system{system_},
+      devices{vk_device_records}, input_subsystem{input_subsystem_},
       builder{std::make_unique<ConfigurationShared::Builder>(this, !system_.IsPoweredOn())},
-      applets_tab{std::make_unique<ConfigureApplets>(system_, nullptr, *builder, this)},
-      audio_tab{std::make_unique<ConfigureAudio>(system_, nullptr, *builder, this)},
-      cpu_tab{std::make_unique<ConfigureCpu>(system_, nullptr, *builder, this)},
-      debug_tab_tab{std::make_unique<ConfigureDebugTab>(system_, this)},
-      filesystem_tab{std::make_unique<ConfigureFilesystem>(this)},
+      applets_tab{
+          [this] { return std::make_unique<ConfigureApplets>(system, nullptr, *builder, this); }},
+      audio_tab{
+          [this] { return std::make_unique<ConfigureAudio>(system, nullptr, *builder, this); }},
+      cpu_tab{[this] { return std::make_unique<ConfigureCpu>(system, nullptr, *builder, this); }},
+      debug_tab_tab{[this] { return std::make_unique<ConfigureDebugTab>(system, this); }},
+      filesystem_tab{[this] { return std::make_unique<ConfigureFilesystem>(this); }},
       general_tab{std::make_unique<ConfigureGeneral>(system_, nullptr, *builder, this)},
-      graphics_advanced_tab{
-          std::make_unique<ConfigureGraphicsAdvanced>(system_, nullptr, *builder, this)},
-      graphics_extensions_tab{
-          std::make_unique<ConfigureGraphicsExtensions>(system_, nullptr, *builder, this)},
+      graphics_advanced_tab{[this] {
+          auto tab = std::make_unique<ConfigureGraphicsAdvanced>(system, nullptr, *builder, this);
+          if (expose_compute_option) {
+              tab->ExposeComputeOption();
+          }
+          return tab;
+      }},
+      graphics_extensions_tab{[this] {
+          return std::make_unique<ConfigureGraphicsExtensions>(system, nullptr, *builder, this);
+      }},
       ui_tab{std::make_unique<ConfigureUi>(system_, this)},
       graphics_tab{std::make_unique<ConfigureGraphics>(
-          system_, vk_device_records, [&]() { graphics_advanced_tab->ExposeComputeOption(); },
+          system_, vk_device_records,
+          [this] {
+              expose_compute_option = true;
+              if (auto* tab = graphics_advanced_tab.Built()) {
+                  tab->ExposeComputeOption();
+              }
+          },
           [this](Settings::AspectRatio ratio, Settings::ResolutionSetup setup) {
               ui_tab->UpdateScreenshotInfo(ratio, setup);
           },
           nullptr, *builder, this)},
-      hotkeys_tab{std::make_unique<ConfigureHotkeys>(system_.HIDCore(), this)},
-      input_tab{std::make_unique<ConfigureInput>(system_, this)},
-      network_tab{std::make_unique<ConfigureNetwork>(system_, this)},
-      profile_tab{std::make_unique<ConfigureProfileManager>(system_, this)},
-      system_tab{std::make_unique<ConfigureSystem>(system_, nullptr, *builder, this)},
+      hotkeys_tab{[this] {
+          auto tab = std::make_unique<ConfigureHotkeys>(system.HIDCore(), this);
+          tab->Populate(registry);
+          tab->hide();
+          return tab;
+      }},
+      input_tab{[this] {
+          auto tab = std::make_unique<ConfigureInput>(system, this);
+          tab->hide();
+          return tab;
+      }},
+      network_tab{[this] { return std::make_unique<ConfigureNetwork>(system, this); }},
+      profile_tab{[this] {
+          auto tab = std::make_unique<ConfigureProfileManager>(system, this);
+          tab->hide();
+          return tab;
+      }},
+      system_tab{
+          [this] { return std::make_unique<ConfigureSystem>(system, nullptr, *builder, this); }},
       web_tab{std::make_unique<ConfigureWeb>(this)} {
     Settings::SetConfiguringGlobal(true);
 
@@ -770,7 +799,6 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_,
     Spotlight::FadeInOnShow(this);
 
     web_tab->SetWebServiceConfigEnabled(enable_web_config);
-    hotkeys_tab->Populate(registry);
     game_dirs = UISettings::values.game_dirs;
     general_tab->SetResetCallback([this] { done(QDialog::Rejected); });
     connect(ui_tab.get(), &ConfigureUi::LanguageChanged, this, &ConfigureDialog::OnLanguageChanged);
@@ -803,9 +831,15 @@ ConfigureDialog::~ConfigureDialog() = default;
 void ConfigureDialog::ApplyConfiguration() {
     general_tab->ApplyConfiguration();
     ui_tab->ApplyConfiguration();
-    system_tab->ApplyConfiguration();
-    profile_tab->ApplyConfiguration();
-    filesystem_tab->ApplyConfiguration();
+    if (auto* tab = system_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
+    if (auto* tab = profile_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
+    if (auto* tab = filesystem_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
     if (input_initialized) {
         input_tab->ApplyConfiguration();
         auto& players = Settings::values.players.GetValue();
@@ -816,17 +850,35 @@ void ConfigureDialog::ApplyConfiguration() {
             }
         }
     }
-    hotkeys_tab->ApplyConfiguration(registry);
-    cpu_tab->ApplyConfiguration();
+    if (auto* tab = hotkeys_tab.Built()) {
+        tab->ApplyConfiguration(registry);
+    }
+    if (auto* tab = cpu_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
     graphics_tab->ApplyConfiguration();
     config.SetAutoGraphicsPreset(auto_preset);
-    graphics_advanced_tab->ApplyConfiguration();
-    graphics_extensions_tab->ApplyConfiguration();
-    audio_tab->ApplyConfiguration();
-    debug_tab_tab->ApplyConfiguration();
+    if (auto* tab = graphics_advanced_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
+    if (auto* tab = graphics_extensions_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
+    if (auto* tab = audio_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
+    if (auto* tab = debug_tab_tab.Built()) {
+        tab->ApplyConfiguration();
+    } else {
+        ConfigureDebug::ApplyRuntimeState();
+    }
     web_tab->ApplyConfiguration();
-    network_tab->ApplyConfiguration();
-    applets_tab->ApplyConfiguration();
+    if (auto* tab = network_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
+    if (auto* tab = applets_tab.Built()) {
+        tab->ApplyConfiguration();
+    }
     if (start_fullscreen != nullptr && start_fullscreen->isEnabled() &&
         UISettings::values.fullscreen.GetValue() != start_fullscreen->isChecked()) {
         UISettings::values.fullscreen.SetValue(start_fullscreen->isChecked());
@@ -1012,23 +1064,27 @@ void ConfigureDialog::BuildSettings() {
             tr("Network adapter"));
     });
 
-    for (const auto& [category, widget, name] :
-         std::initializer_list<std::tuple<int, QWidget*, QString>>{
-             {general, general_tab.get(), tr("General")},
-             {general, debug_tab_tab.get(), tr("Debug")},
-             {library, ui_tab.get(), tr("Interface and game list")},
-             {graphics, graphics_tab.get(), tr("Graphics")},
-             {graphics, graphics_advanced_tab.get(), tr("Advanced graphics")},
-             {graphics, graphics_extensions_tab.get(), tr("Extras")},
-             {audio, audio_tab.get(), tr("Audio")},
-             {system_page, system_tab.get(), tr("System")},
-             {system_page, cpu_tab.get(), tr("CPU")},
-             {system_page, filesystem_tab.get(), tr("Filesystem")},
-             {system_page, applets_tab.get(), tr("Applets")},
-             {multiplayer, network_tab.get(), tr("Network")},
-             {multiplayer, web_tab.get(), tr("Web")},
+    for (QWidget* page : std::initializer_list<QWidget*>{general_tab.get(), ui_tab.get(),
+                                                         graphics_tab.get(), web_tab.get()}) {
+        page->hide();
+    }
+    for (const auto& [category, make, name] :
+         std::initializer_list<std::tuple<int, std::function<QWidget*()>, QString>>{
+             {general, [this] { return general_tab.get(); }, tr("General")},
+             {general, [this] { return debug_tab_tab.get(); }, tr("Debug")},
+             {library, [this] { return ui_tab.get(); }, tr("Interface and game list")},
+             {graphics, [this] { return graphics_tab.get(); }, tr("Graphics")},
+             {graphics, [this] { return graphics_advanced_tab.get(); }, tr("Advanced graphics")},
+             {graphics, [this] { return graphics_extensions_tab.get(); }, tr("Extras")},
+             {audio, [this] { return audio_tab.get(); }, tr("Audio")},
+             {system_page, [this] { return system_tab.get(); }, tr("System")},
+             {system_page, [this] { return cpu_tab.get(); }, tr("CPU")},
+             {system_page, [this] { return filesystem_tab.get(); }, tr("Filesystem")},
+             {system_page, [this] { return applets_tab.get(); }, tr("Applets")},
+             {multiplayer, [this] { return network_tab.get(); }, tr("Network")},
+             {multiplayer, [this] { return web_tab.get(); }, tr("Web")},
          }) {
-        settings_page->AddPage(category, widget, name);
+        settings_page->AddPage(category, make, name);
     }
     settings_page->SetBuilder(shortcuts, [this, shortcuts] { BuildShortcuts(shortcuts); });
     using Spotlight::AdvancedSection;
@@ -1495,9 +1551,6 @@ void ConfigureDialog::BuildSettings() {
                                           tr("Mod Store API base URL"), {}, field);
         }
     });
-    hotkeys_tab->hide();
-    profile_tab->hide();
-    input_tab->hide();
     settings_page->SetCategory(general);
 }
 
