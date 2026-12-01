@@ -5244,13 +5244,17 @@ void RasterizerVulkan::ApplyOcarinaFacts(const OcarinaDrawFacts& facts) {
 
 void RasterizerVulkan::UpdateOcarinaJitter() {
     std::array<f32, 2> want{};
-    // Only while FSR replaced the previous frame's upscale: a frame the game upscales itself
+    // Only while FSR or DLSS replaced the previous frame's upscale: a frame the game upscales itself
     // would show the offset as a shake. Only draws that depth-test against the scene depth at
     // the scene size, so a depth pre-pass and the colour passes move together; shadow maps,
     // half-size passes and full-screen passes (which keep the depth bound without using it, as
     // #678 found, some with depth writes on: with the test off nothing writes depth) stay put.
     const auto& regs = DrawEngine().regs;
-    if (oot_backend == VideoCommon::OcarinaUpscaleBackend::Fsr && oot_motion.extent.width != 0 &&
+    // DLSS takes the same offsets as FSR: unjittered, it saw the same samples every frame and
+    // built horizontal stripes in its history over smooth skies and haze.
+    const bool jittered = oot_backend == VideoCommon::OcarinaUpscaleBackend::Fsr ||
+                          oot_backend == VideoCommon::OcarinaUpscaleBackend::Dlss;
+    if (jittered && oot_motion.extent.width != 0 &&
         oot_dlss_frame && *oot_dlss_frame + 1 >= render_trace_frame && regs.depth_test_enable) {
         const auto& targets = texture_cache.GetRenderTargets();
         if (targets.depth_buffer_id) {
