@@ -42,15 +42,13 @@ TEST_CASE("Nextendo: host classification", "[core]") {
 }
 
 TEST_CASE("Nextendo: Switch 2 NPLN hosts go to the server", "[core]") {
-    for (const u64 program_id : {0x0400C3F00006E000ULL, 0x0400486024DEC000ULL}) {
-        const auto* title = Common::Nextendo::FindSwitch2Title(program_id);
-        REQUIRE(title != nullptr);
-        const auto tenant = fmt::format("{}.lp1.t.npln.srv.nintendo.net", title->tenant);
-        REQUIRE(Nextendo::Classify(tenant, program_id) == Nextendo::Target::Server);
-    }
-    // Mario Kart World's attachment links and the NextRupees hosts network-config lists.
+    constexpr u64 MarioKartWorld = 0x0400C3F00006E000;
+    const auto* title = Common::Nextendo::FindSwitch2Title(MarioKartWorld);
+    REQUIRE(title != nullptr);
+    const auto tenant = fmt::format("{}.lp1.t.npln.srv.nintendo.net", title->tenant);
+    REQUIRE(Nextendo::Classify(tenant, MarioKartWorld) == Nextendo::Target::Server);
+    // Mario Kart World's attachment links.
     REQUIRE(Nextendo::Classify("a1b2.npln.srv.nintendo.net") == Nextendo::Target::Server);
-    REQUIRE(Nextendo::Classify("nextrupees-ugc.npln.srv.nintendo.net") == Nextendo::Target::Server);
 
     Settings::values.nextendo_enabled = true;
     constexpr std::array<u8, 12> requested{2, 'h', '2', 8, 'h', 't', 't', 'p', '/', '1', '.', '1'};
