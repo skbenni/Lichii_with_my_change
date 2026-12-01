@@ -1730,10 +1730,15 @@ void MainWindow::InitializeWidgets() {
     connect(shaders, &Spotlight::ShaderChip::ShaderSettingsRequested,
             ui->action_Configure_Current_Game, &QAction::trigger);
 
-    fullscreen_hint =
-        new Spotlight::FullscreenHint(Spotlight::FullscreenHint::Kind::Controls, this);
-    fullscreen_shader_toast =
-        new Spotlight::FullscreenHint(Spotlight::FullscreenHint::Kind::Shaders, this);
+    if (RunningUnderGamescope()) {
+        LOG_INFO(Frontend, "Running under Gamescope: overlay windows are off");
+        ui->action_Show_Performance_Overlay->setEnabled(false);
+    } else {
+        fullscreen_hint =
+            new Spotlight::FullscreenHint(Spotlight::FullscreenHint::Kind::Controls, this);
+        fullscreen_shader_toast =
+            new Spotlight::FullscreenHint(Spotlight::FullscreenHint::Kind::Shaders, this);
+    }
     UpdateStatusButtons();
 }
 
@@ -4555,6 +4560,9 @@ bool MainWindow::ConfirmShutdownGame() {
 void MainWindow::OnLoadComplete() {
     loading_screen->OnLoadComplete();
 
+    if (RunningUnderGamescope()) {
+        return;
+    }
     perf_overlay = new PerformanceOverlay(this, render_window);
     perf_overlay->setVisible(ui->action_Show_Performance_Overlay->isChecked());
 
@@ -4813,7 +4821,7 @@ void MainWindow::ShowFullscreen() {
         UISettings::values.renderwindow_geometry = render_window->saveGeometry();
         show_fullscreen(render_window);
     }
-    if (!fullscreen_hint_shown) {
+    if (fullscreen_hint && !fullscreen_hint_shown) {
         fullscreen_hint_shown = true;
         fullscreen_hint->ShowControls(
             ui->action_Single_Window_Mode->isChecked() ? static_cast<QWidget*>(this)
@@ -4827,8 +4835,10 @@ void MainWindow::HideFullscreen() {
     ingame_fullscreen = false;
     fullscreen_shader_active = false;
     ingame_menu->hide();
-    fullscreen_hint->hide();
-    fullscreen_shader_toast->hide();
+    if (fullscreen_hint) {
+        fullscreen_hint->hide();
+        fullscreen_shader_toast->hide();
+    }
 #ifdef _WIN32
     auto* window = ui->action_Single_Window_Mode->isChecked() ? static_cast<QWidget*>(this)
                                                             : render_window;
@@ -7060,7 +7070,7 @@ void MainWindow::UpdateStatusBar() {
     dlss_evaluations = dlss.evaluations;
     const int left = std::max(shader_notify.ShadersLeft(), 0);
     ingame_bar->Shaders()->SetProgress(shaders_building, left);
-    if (ingame_fullscreen && left > 0) {
+    if (fullscreen_shader_toast && ingame_fullscreen && left > 0) {
         if (!fullscreen_shader_active) {
             fullscreen_shader_active = true;
             fullscreen_shader_toast->ShowShaders(ui->action_Single_Window_Mode->isChecked()
