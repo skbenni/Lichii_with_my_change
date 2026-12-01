@@ -150,7 +150,6 @@ GRenderWindow::GRenderWindow(MainWindow* parent,
 
     mouse_update_timer.setInterval(default_mouse_update_timeout);
     connect(&mouse_update_timer, &QTimer::timeout, this, &GRenderWindow::UpdateMouse);
-    mouse_update_timer.start();
 }
 
 void GRenderWindow::ExecuteProgram(std::size_t program_index) {
@@ -780,14 +779,18 @@ bool GRenderWindow::InitRenderTarget() {
     OnFramebufferSizeChanged();
     BackupGeometry();
 
-    if (Settings::values.renderer_backend.GetValue() == Settings::RendererBackend::OpenGL_GLSL ||
-        Settings::values.renderer_backend.GetValue() == Settings::RendererBackend::OpenGL_GLASM ||
-        Settings::values.renderer_backend.GetValue() == Settings::RendererBackend::OpenGL_SPIRV)
-        return LoadOpenGL();
+    if ((Settings::values.renderer_backend.GetValue() == Settings::RendererBackend::OpenGL_GLSL ||
+         Settings::values.renderer_backend.GetValue() == Settings::RendererBackend::OpenGL_GLASM ||
+         Settings::values.renderer_backend.GetValue() == Settings::RendererBackend::OpenGL_SPIRV) &&
+        !LoadOpenGL()) {
+        return false;
+    }
+    mouse_update_timer.start();
     return true;
 }
 
 void GRenderWindow::ReleaseRenderTarget() {
+    mouse_update_timer.stop();
     if (child_widget) {
         layout()->removeWidget(child_widget);
         child_widget->deleteLater();
