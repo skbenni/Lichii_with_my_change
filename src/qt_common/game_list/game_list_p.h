@@ -12,9 +12,11 @@
 #include <string_view>
 #include <utility>
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QImage>
+#include <QImageReader>
 #include <QObject>
 #include <QPainter>
 #include <QRegularExpression>
@@ -156,10 +158,22 @@ public:
     /// Shows an image file as a game's picture, or the default art when it is not an image.
     static void SetPicture(QStandardItem* item, const std::vector<u8>& picture_data) {
         QPixmap picture;
-        const bool has_icon =
-            picture.loadFromData(picture_data.data(), static_cast<u32>(picture_data.size()));
+        if (!picture_data.empty()) {
+            constexpr QSize max_size{768, 768};
+            QBuffer source;
+            source.setData(QByteArray::fromRawData(reinterpret_cast<const char*>(picture_data.data()),
+                                                   static_cast<qsizetype>(picture_data.size())));
+            QImageReader reader(&source);
+            const QSize size = reader.size();
+            if (size.width() > max_size.width() || size.height() > max_size.height()) {
+                reader.setScaledSize(size.scaled(max_size, Qt::KeepAspectRatio).expandedTo({1, 1}));
+            }
+            picture = QPixmap::fromImage(reader.read());
+        }
+        const bool has_icon = !picture.isNull();
         if (!has_icon) {
-            picture = GetDefaultIcon(UISettings::CurrentGameIconSize().GetValue());
+            const auto size = UISettings::CurrentGameIconSize().GetValue();
+            picture = GetDefaultIcon(size == UISettings::AutomaticGameIconSize ? 64 : size);
         }
 
         item->setData(picture, Qt::DecorationRole);

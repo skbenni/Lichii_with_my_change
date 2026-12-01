@@ -11,6 +11,7 @@ class QAction;
 class QAbstractButton;
 class QActionGroup;
 class QLabel;
+class QMenu;
 
 namespace Spotlight {
 
@@ -18,7 +19,7 @@ class LibraryHeader final : public QWidget {
     Q_OBJECT
 
 public:
-    LibraryHeader(QAction* grid, QAction* list, QWidget* parent = nullptr);
+    LibraryHeader(QAction* grid, QAction* list, QMenu* artwork_size, QWidget* parent = nullptr);
     void SetCount(int games);
     void SetSortLabel(const QString& column_name);
 

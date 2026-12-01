@@ -38,6 +38,10 @@
 #include "lichii/hotkeys.h"
 #include "lichii/user_data_migration.h"
 
+#ifdef Q_OS_WIN
+#include "lichii/spotlight/top_bar.h"
+#endif
+
 #ifdef __unix__
 #include <QDBusObjectPath>
 #include <QSocketNotifier>
@@ -752,7 +756,16 @@ private:
                         std::string arguments, const bool needs_title);
 
 protected:
+#ifdef Q_OS_WIN
+    bool event(QEvent* event) override;
+    bool nativeEvent(const QByteArray& event_type, void* message, qintptr* result) override;
+#endif
     void dropEvent(QDropEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
+
+#ifdef Q_OS_WIN
+private:
+    Spotlight::WindowsWindowFrame window_frame;
+#endif
 };

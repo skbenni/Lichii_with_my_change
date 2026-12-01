@@ -435,14 +435,16 @@ const int MainWindow::max_recent_files_item;
 
 namespace {
 
-constexpr std::array<std::pair<u32, const char*>, 7> default_game_icon_sizes{
+constexpr std::array<std::pair<u32, const char*>, 9> default_game_icon_sizes{
     std::make_pair(0, QT_TRANSLATE_NOOP("MainWindow", "None")),
+    std::make_pair(UISettings::AutomaticGameIconSize, QT_TRANSLATE_NOOP("MainWindow", "Automatic")),
     std::make_pair(32, QT_TRANSLATE_NOOP("MainWindow", "Small (32x32)")),
     std::make_pair(44, QT_TRANSLATE_NOOP("MainWindow", "Medium (44x44)")),
     std::make_pair(64, QT_TRANSLATE_NOOP("MainWindow", "Standard (64x64)")),
     std::make_pair(128, QT_TRANSLATE_NOOP("MainWindow", "Large (128x128)")),
     std::make_pair(160, QT_TRANSLATE_NOOP("MainWindow", "Cover (160x160)")),
     std::make_pair(256, QT_TRANSLATE_NOOP("MainWindow", "Full Size (256x256)")),
+    std::make_pair(384, QT_TRANSLATE_NOOP("MainWindow", "Extra Large (384x384)")),
 };
 
 QString ControllerHotkey(std::string_view action) {
@@ -1288,6 +1290,7 @@ void MainWindow::InitializeWidgets() {
                                         .search = ui->action_Show_Filter_Bar,
                                         .grid = ui->action_Grid_View,
                                         .list = ui->action_Tree_View,
+                                        .artwork_size = ui->menuGame_Icon_Size,
                                         .tools = ui->menu_Tools,
                                         .multiplayer = ui->menu_Multiplayer,
                                         .help = ui->menu_Help},
@@ -1891,8 +1894,27 @@ void MainWindow::SetDefaultUIGeometry() {
     setGeometry(x, y, w, h);
 }
 
+#ifdef Q_OS_WIN
+bool MainWindow::event(QEvent* event) {
+    if (event->type() == QEvent::WinIdChange && internalWinId() &&
+        !windowFlags().testFlag(Qt::FramelessWindowHint)) {
+        SetWindowPos(reinterpret_cast<HWND>(internalWinId()), nullptr, 0, 0, 0, 0,
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    return QMainWindow::event(event);
+}
+
+bool MainWindow::nativeEvent(const QByteArray& event_type, void* message, qintptr* result) {
+    if (event_type == QByteArrayLiteral("windows_generic_MSG") &&
+        window_frame.HandleMessage(*this, message, result)) {
+        return true;
+    }
+    return QMainWindow::nativeEvent(event_type, message, result);
+}
+#endif
+
 void MainWindow::RestoreUIState() {
-    setWindowFlag(Qt::FramelessWindowHint, Spotlight::ClientFrame);
+    setWindowFlag(Qt::FramelessWindowHint, Spotlight::QtFramelessMainWindow);
     restoreGeometry(UISettings::values.geometry);
     // Work-around because the games list isn't supposed to be full screen
     if (isFullScreen()) {
@@ -2111,7 +2133,7 @@ void MainWindow::ConnectMenuEvents() {
                 CheckIconSize();
 
                 game_list->UpdateIconSizes();
-                game_list->RefreshGameDirectory();
+                config->SaveAllValues();
             }
         });
     }
@@ -4807,7 +4829,7 @@ void MainWindow::HideFullscreen() {
             restoreGeometry(UISettings::values.geometry);
         } else {
             hide();
-            setWindowFlag(Qt::FramelessWindowHint, Spotlight::ClientFrame);
+            setWindowFlag(Qt::FramelessWindowHint, Spotlight::QtFramelessMainWindow);
             restoreGeometry(UISettings::values.geometry);
             raise();
             show();

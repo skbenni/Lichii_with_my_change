@@ -21,7 +21,8 @@ Hero::Hero(QWidget* parent)
       add(new PillButton(tr("Add game folder"), QStringLiteral("folder-open"),
                          PillButton::Kind::Accent, 44, this)) {
     setObjectName(QStringLiteral("spotlightHero"));
-    setFixedHeight(290);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+    setMaximumHeight(290);
     auto* column = new QVBoxLayout(this);
     column->setContentsMargins(40, 60, 40, 0);
     column->setSpacing(12);

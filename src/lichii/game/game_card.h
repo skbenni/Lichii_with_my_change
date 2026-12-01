@@ -30,11 +30,11 @@ public:
     QRect OnlineBadgeRect(const QRect& tile, u64 program_id, bool favorite) const;
     QString OnlineToolTip(const QPoint& point, const QRect& cell, const QModelIndex& index) const;
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
-    QSize UpdateSize(int viewport_height = 0);
+    QSize UpdateSize(QSize available, bool carousel);
 
 private:
     QSize cell_size;
-    int tile_size = 132;
-    int icon_size = 124;
+    int tile_size = 0;
+    int icon_size = 0;
     bool show_name = false;
 };

@@ -43,6 +43,7 @@
 #include "common/logging.h"
 #include "common/net/ca_store.h"
 #include "common/string_util.h"
+#include "lichii/game/artwork_image.h"
 #include "lichii/spotlight/dialog.h"
 #include "lichii/spotlight/theme.h"
 #include "lichii/spotlight/widgets.h"
@@ -50,25 +51,14 @@
 
 namespace {
 
-constexpr int IconTargetSize = 256;
 constexpr int MinCandidateScore = 300;
 constexpr std::size_t MaxIconDownloads = 3;
 constexpr std::size_t MaxSgdbChoices = 8;
 
 std::vector<u8> EncodeSquareIcon(const QImage& source) {
-    if (source.isNull()) {
+    const QImage img = ArtworkImage::SquareIcon(source);
+    if (img.isNull()) {
         return {};
-    }
-    QImage img = source.convertToFormat(QImage::Format_RGBA8888);
-    if (img.width() != IconTargetSize || img.height() != IconTargetSize) {
-        img = img.scaled(IconTargetSize, IconTargetSize, Qt::KeepAspectRatioByExpanding,
-                         Qt::SmoothTransformation);
-        if (img.width() > IconTargetSize || img.height() > IconTargetSize) {
-            const int x = (img.width() - IconTargetSize) / 2;
-            const int y = img.height() > img.width() ? (img.height() - IconTargetSize) / 3
-                                                     : (img.height() - IconTargetSize) / 2;
-            img = img.copy(x, y, IconTargetSize, IconTargetSize);
-        }
     }
     QByteArray encoded;
     QBuffer buffer(&encoded);
@@ -315,20 +305,36 @@ std::string UrlEncodePathSegment(std::string value) {
     return encoded;
 }
 
-// Icon image URLs from a SteamGridDB response, best size first.
-std::vector<std::string> ParseSgdbIconUrls(const std::string& body) {
+std::vector<std::string> ParseSgdbIconUrls(const std::string& body, bool prefer_resolution = false) {
     std::vector<std::string> urls;
     const auto json = nlohmann::json::parse(body, nullptr, false);
     if (json.is_discarded() || !json.is_object() || !json.contains("data") ||
         !json["data"].is_array()) {
         return urls;
     }
+    std::vector<std::pair<std::string, double>> matches;
     for (const auto& item : json["data"]) {
-        if (urls.size() >= MaxSgdbChoices) {
-            break;
-        }
         if (item.is_object() && item.contains("url") && item["url"].is_string()) {
-            urls.push_back(item["url"].get<std::string>());
+            const auto width = item.find("width");
+            const auto height = item.find("height");
+            const double side = width != item.end() && width->is_number() &&
+                                        height != item.end() && height->is_number()
+                                    ? std::min(width->get<double>(), height->get<double>())
+                                    : 0.0;
+            matches.emplace_back(item["url"].get<std::string>(), side);
+            if (!prefer_resolution && matches.size() == MaxSgdbChoices) {
+                break;
+            }
+        }
+    }
+    if (prefer_resolution) {
+        std::stable_sort(matches.begin(), matches.end(),
+                         [](const auto& a, const auto& b) { return a.second > b.second; });
+    }
+    for (auto& [url, side] : matches) {
+        urls.push_back(std::move(url));
+        if (urls.size() == MaxSgdbChoices) {
+            break;
         }
     }
     return urls;
@@ -676,14 +682,15 @@ ArtworkLookupResult LookUpSteamGridDbArtwork(const std::string& title, const std
                 ? std::vector{fmt::format("/heroes/game/{}?dimensions=1920x620,3840x1240,1600x650"
                                           "&types=static&nsfw=false&humor=false",
                                           game_id)}
-                : std::vector{fmt::format("/grids/game/{}?dimensions=512x512,1024x1024", game_id),
+                : std::vector{fmt::format("/grids/game/{}?dimensions=512x512,1024x1024&types=static",
+                                          game_id),
                               fmt::format("/icons/game/{}", game_id)};
         for (const auto& list_path : list_paths) {
             const auto list = sgdb_get(list_path);
             if (list.status != HttpStatus::Ok) {
                 return failed(list);
             }
-            for (const auto& url : ParseSgdbIconUrls(list.body)) {
+            for (const auto& url : ParseSgdbIconUrls(list.body, true)) {
                 const auto image = HttpGet(url, deadline, cancel);
                 if (image.status == HttpStatus::Cancelled || image.status == HttpStatus::Timeout) {
                     return failed(image);

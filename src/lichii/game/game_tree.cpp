@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
+
 #include <QHeaderView>
 #include <QPainter>
 #include <QStyledItemDelegate>
@@ -19,6 +21,14 @@ class LibraryRowDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 
+    bool SetIconSize(int size) {
+        if (icon_size == size) {
+            return false;
+        }
+        icon_size = size;
+        return true;
+    }
+
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override {
         using namespace Spotlight;
@@ -35,7 +45,7 @@ public:
 
         if (name_column) {
             const QPixmap image = index.data(Qt::DecorationRole).value<QPixmap>();
-            const int side = is_game ? GameIconSize() : 16;
+            const int side = is_game ? icon_size : 16;
             const bool missing = is_game && !index.data(GameListItemPath::HasIconRole).toBool();
             if (side > 0 && (missing || !image.isNull())) {
                 const QRect square(rect.x(), rect.center().y() - side / 2, side, side);
@@ -104,15 +114,12 @@ public:
         const int width = std::max(
             QFontMetrics(name_column ? Font(14, 600) : Font(13)).horizontalAdvance(lines.value(0)),
             QFontMetrics(Font(12)).horizontalAdvance(lines.value(1)));
-        const int icon_width = name_column ? (game ? GameIconSize() : 16) + 12 : 0;
-        return {width + icon_width + 14, game ? std::max(52, GameIconSize() + 12) : 34};
+        const int icon_width = name_column ? (game ? icon_size : 16) + 12 : 0;
+        return {width + icon_width + 14, game ? std::max(52, icon_size + 12) : 34};
     }
 
 private:
-    static int GameIconSize() {
-        const int size = int(UISettings::values.game_icon_size.GetValue());
-        return size == 44 ? 40 : size;
-    }
+    int icon_size = 0;
 };
 
 class LibraryTreeHeader final : public QHeaderView {
@@ -222,6 +229,24 @@ void GameTree::SetModel(QAbstractItemModel* model) {
     QTreeView::setModel(model);
     LoadInterfaceLayout();
     UpdateColumnVisibility();
+}
+
+void GameTree::UpdateIconSize() {
+    const auto setting = UISettings::values.game_icon_size.GetValue();
+    const int width = viewport()->width();
+    const int preferred = setting == UISettings::AutomaticGameIconSize
+                              ? std::clamp(width / 16, 48, 160)
+                              : static_cast<int>(setting);
+    const int size = std::min(preferred, std::max(32, width / 6));
+    if (static_cast<LibraryRowDelegate*>(itemDelegate())->SetIconSize(size)) {
+        doItemsLayout();
+        viewport()->update();
+    }
+}
+
+void GameTree::resizeEvent(QResizeEvent* event) {
+    QTreeView::resizeEvent(event);
+    UpdateIconSize();
 }
 
 void GameTree::SaveInterfaceLayout() {

@@ -34,6 +34,7 @@ struct LauncherActions {
     QAction* search;
     QAction* grid;
     QAction* list;
+    QMenu* artwork_size;
     QMenu* tools;
     QMenu* multiplayer;
     QMenu* help;
@@ -59,13 +60,14 @@ protected:
     void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     void UpdateChrome();
     void UpdateSelection(const QModelIndex& game, int count);
     void ShowArt(const QImage& image, const QColor& color);
     QPixmap RenderBackdrop(const QSize& pixels, qreal ratio, const QImage& image,
-                           const QColor& color) const;
+                           const QColor& color, const QPixmap& icon = {}) const;
 
     QMainWindow* owner;
     GameList* games;
@@ -84,6 +86,7 @@ private:
     bool temporary_menu = false;
 
     QImage art;
+    QPixmap fallback_art;
     QColor tint;
     QPixmap backdrop;
     QPixmap previous_backdrop;

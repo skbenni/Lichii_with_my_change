@@ -5,9 +5,12 @@
 
 #include <QWidget>
 
+#ifdef Q_OS_WIN
+#include <QPointer>
+#endif
+
 #include "lichii/game/common.h"
 
-class QAbstractButton;
 class QAction;
 class GameListSearchField;
 class QLabel;
@@ -16,11 +19,33 @@ class QMenu;
 
 namespace Spotlight {
 
+class SegmentedControl;
+
 #ifdef Q_OS_MACOS
 inline constexpr bool ClientFrame = false;
 #else
 inline constexpr bool ClientFrame = true;
 #endif
+
+#ifdef Q_OS_WIN
+inline constexpr bool NativeMainWindowFrame = true;
+
+class WindowButton;
+
+class WindowsWindowFrame {
+public:
+    bool HandleMessage(QWidget& window, void* message, qintptr* result);
+
+private:
+    void SetHoveredMaximize(WindowButton* button);
+
+    QPointer<WindowButton> hovered_maximize;
+};
+#else
+inline constexpr bool NativeMainWindowFrame = false;
+#endif
+
+inline constexpr bool QtFramelessMainWindow = ClientFrame && !NativeMainWindowFrame;
 
 /// Resize handles along the edges of a frameless window, masked to leave the inside clickable.
 class FrameEdges final : public QWidget {
@@ -39,6 +64,8 @@ private:
 };
 
 class WindowDragBar : public QWidget {
+    Q_OBJECT
+
 public:
     explicit WindowDragBar(QWidget* parent);
     void AddWindowControls(QHBoxLayout* row);
@@ -61,8 +88,22 @@ public:
     TopBar(GameListSearchField* search, QMenu* add, QAction* settings, QMenu* more,
            QWidget* parent = nullptr);
 
+    QSize minimumSizeHint() const override;
+
 signals:
     void PlatformChanged(Lichii::LibraryPlatform platform);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
+private:
+    QHBoxLayout* row;
+    QHBoxLayout* compact_row;
+    SegmentedControl* platforms;
+    GameListSearchField* search_field;
+    int wide_minimum = 0;
+    int compact_minimum = 0;
+    bool compact = false;
 };
 
 class RunningTitleBar final : public WindowDragBar {

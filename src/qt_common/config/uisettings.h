@@ -39,6 +39,8 @@ extern template class Setting<unsigned long long>;
 
 namespace UISettings {
 
+inline constexpr u32 AutomaticGameIconSize = 513;
+
 bool IsDarkTheme();
 bool IsLichiiTheme();
 
@@ -214,9 +216,11 @@ struct Values {
 
     // Game List
     Setting<bool> show_add_ons{linkage, true, "show_add_ons", Category::UiGameList};
-    Setting<u32, true> game_icon_size{linkage, 44, 0, 512, "game_icon_size", Category::UiGameList};
+    Setting<u32, true> game_icon_size{linkage, AutomaticGameIconSize, 0, AutomaticGameIconSize,
+                                      "game_icon_size", Category::UiGameList};
     Setting<u32, true> game_cover_size{
-        linkage, 128, 0, 512, "game_cover_size", Category::UiGameList};
+        linkage, AutomaticGameIconSize, 0, AutomaticGameIconSize, "game_cover_size",
+        Category::UiGameList};
     Setting<u32, true> folder_icon_size{linkage, 48, 8, 512, "folder_icon_size", Category::UiGameList};
     Setting<u8> row_1_text_id{linkage, 3, "row_1_text_id", Category::UiGameList};
     Setting<u8> row_2_text_id{linkage, 2, "row_2_text_id", Category::UiGameList};

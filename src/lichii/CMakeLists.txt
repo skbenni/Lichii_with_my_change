@@ -493,7 +493,7 @@ target_link_libraries(lichii PRIVATE Boost::headers Qt6::Widgets Qt6::Concurrent
 # Unpacks NVIDIA's files from the Streamline release (nvidia_dlss_panel.cpp).
 target_link_libraries(lichii PRIVATE ZLIB::ZLIB)
 if (WIN32)
-    target_link_libraries(lichii PRIVATE advapi32)
+    target_link_libraries(lichii PRIVATE advapi32 shell32)
 endif()
 target_link_libraries(lichii PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)
 if (ENABLE_OPENGL)

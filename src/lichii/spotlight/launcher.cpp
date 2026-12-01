@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
+
 #include <QApplication>
 #include <QFileInfo>
 #include <QGridLayout>
@@ -10,11 +12,13 @@
 #include <QMenuBar>
 #include <QPainter>
 #include <QPixmapCache>
+#include <QResizeEvent>
 #include <QStackedLayout>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <QtMath>
 
+#include "lichii/game/artwork_image.h"
 #include "lichii/game/game_grid.h"
 #include "lichii/game/game_list.h"
 #include "lichii/game/search_field.h"
@@ -61,7 +65,7 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
                    LauncherActions actions, QWidget* parent)
     : QWidget(parent), owner(window), games(games_), running_title(running_title_),
       playtime(playtime_), hero(new Hero(this)),
-      library(new LibraryHeader(actions.grid, actions.list, this)),
+      library(new LibraryHeader(actions.grid, actions.list, actions.artwork_size, this)),
       library_stack(new QStackedLayout), pin_menu(new QAction(tr("Show menu bar\tAlt"), this)) {
     setObjectName(QStringLiteral("spotlightLauncher"));
     setAttribute(Qt::WA_OpaquePaintEvent);
@@ -107,7 +111,9 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
             temporary_menu = false;
             UpdateChrome();
         });
-        edges = new FrameEdges(owner);
+        if constexpr (!NativeMainWindowFrame) {
+            edges = new FrameEdges(owner);
+        }
         qApp->installEventFilter(this);
     }
 
@@ -122,7 +128,7 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
     column->addWidget(top);
-    column->addWidget(hero);
+    column->addWidget(hero, 1);
     library_stack->addWidget(placeholder);
     library_stack->addWidget(games);
     placeholder->setContentsMargins(0, GameGrid::HeaderOverlap, 0, 0);
@@ -195,9 +201,12 @@ void Launcher::UpdateChrome() {
         running_title->setVisible(inline_emulation && !inline_fullscreen);
         owner->menuBar()->setVisible(!inline_fullscreen &&
                                      (pin_menu->isChecked() || temporary_menu));
-        edges->setGeometry(owner->rect());
-        edges->setVisible(!inline_fullscreen && !owner->isFullScreen() && !owner->isMaximized());
-        edges->raise();
+        if constexpr (!NativeMainWindowFrame) {
+            edges->setGeometry(owner->rect());
+            edges->setVisible(!inline_fullscreen && !owner->isFullScreen() &&
+                              !owner->isMaximized());
+            edges->raise();
+        }
     }
 }
 
@@ -282,13 +291,15 @@ void Launcher::UpdateSelection(const QModelIndex& game, int count) {
         hero->SetEmpty(library_available, count == 0 && !games->IsPopulating());
     }
 
-    const QPixmap icon = game.data(Qt::DecorationRole).value<QPixmap>();
+    const QPixmap icon = game.data(GameListItemPath::HasIconRole).toBool()
+                             ? game.data(Qt::DecorationRole).value<QPixmap>()
+                             : QPixmap{};
     if (id != art_id || icon.cacheKey() != art_key) {
         art_id = id;
         art_key = icon.cacheKey();
+        fallback_art = icon;
         HeroArt::Instance().Request(id, title);
-        ShowArt(HeroArt::Instance().Image(id),
-                game.data(GameListItemPath::HasIconRole).toBool() ? HeroArt::Tint(icon) : QColor{});
+        ShowArt(HeroArt::Instance().Image(id), HeroArt::Tint(fallback_art));
     }
 }
 
@@ -302,7 +313,7 @@ void Launcher::ShowArt(const QImage& image, const QColor& color) {
 }
 
 QPixmap Launcher::RenderBackdrop(const QSize& pixels, qreal ratio, const QImage& image,
-                                 const QColor& color) const {
+                                 const QColor& color, const QPixmap& icon) const {
     QImage composite(pixels, QImage::Format_RGBX64);
     if (composite.isNull()) {
         return {};
@@ -312,9 +323,10 @@ QPixmap Launcher::RenderBackdrop(const QSize& pixels, qreal ratio, const QImage&
     QPainter painter(&composite);
     const QRectF surface(QPointF{}, composite.deviceIndependentSize());
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    const int canvas_width = std::max(width(), 1280);
-    const int canvas_height = std::max(height(), 800);
-    const QRectF bounds(240, 0, canvas_width - 240, canvas_height * 0.73125);
+    const qreal hero_bottom = hero->isVisible() ? hero->geometry().bottom() + 1 : 0;
+    const qreal left = surface.width() * 0.14;
+    const qreal art_height = std::min(surface.height(), hero_bottom + surface.height() * 0.32);
+    const QRectF bounds(left, 0, surface.width() - left, art_height);
     if (!image.isNull()) {
         painter.setOpacity(IsLight() ? 0.45 : 0.9);
         HeroArt::Paint(painter, bounds, image);
@@ -324,7 +336,7 @@ QPixmap Launcher::RenderBackdrop(const QSize& pixels, qreal ratio, const QImage&
         painter.fillRect(bounds, color);
         painter.setOpacity(1.0);
     }
-    const QRectF edge(bounds.topLeft(), QSizeF(320, bounds.height()));
+    const QRectF edge(bounds.topLeft(), QSizeF(surface.width() * 0.25, bounds.height()));
     QLinearGradient edge_fade(edge.topLeft(), edge.topRight());
     auto clear = Color::Window();
     clear.setAlpha(0);
@@ -337,18 +349,24 @@ QPixmap Launcher::RenderBackdrop(const QSize& pixels, qreal ratio, const QImage&
         shade.setAlpha(opacity);
         return shade;
     };
-    QLinearGradient horizontal(0, 0, canvas_width, 0);
+    QLinearGradient horizontal(0, 0, surface.width(), 0);
     horizontal.setStops(
         {{0.0, scrim(0xf7)}, {0.28, scrim(0xd9)}, {0.60, scrim(0x40)}, {1.0, scrim(0x33)}});
     painter.fillRect(surface, horizontal);
-    QLinearGradient vertical(0, 0, 0, canvas_height);
+    QLinearGradient vertical(0, 0, 0, art_height);
     vertical.setStops({{0.0, scrim(0x99)},
                        {0.14, scrim(0)},
-                       {0.34, scrim(0)},
-                       {0.50, scrim(0xed)},
-                       {0.70, Color::WindowBottom()},
+                       {0.49, scrim(0)},
+                       {0.70, scrim(0xed)},
                        {1.0, Color::WindowBottom()}});
     painter.fillRect(surface, vertical);
+    if (hero->isVisible() && image.isNull() && !icon.isNull() && surface.width() >= 720) {
+        const qreal side = std::min(hero->height() * 0.76, surface.width() * 0.27);
+        const QRectF target(surface.width() * 0.94 - side,
+                            hero->y() + (hero->height() - side) / 2, side, side);
+        painter.setOpacity(IsLight() ? 0.76 : 0.88);
+        ArtworkImage::PaintIcon(painter, target, icon, Radius::Tile);
+    }
     painter.end();
     return DitherBackdrop(composite);
 }
@@ -363,6 +381,14 @@ void Launcher::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
 }
 
+void Launcher::resizeEvent(QResizeEvent* event) {
+    const auto size = event->size();
+    hero->setVisible(size.height() >= 560);
+    hero->setMaximumHeight(
+        std::clamp(std::min(size.width() / 4, size.height() * 43 / 100), 235, 620));
+    QWidget::resizeEvent(event);
+}
+
 void Launcher::paintEvent(QPaintEvent*) {
     const qreal ratio = devicePixelRatioF();
     const QSize pixels(qCeil(width() * ratio), qCeil(height() * ratio));
@@ -370,7 +396,7 @@ void Launcher::paintEvent(QPaintEvent*) {
         return pixmap.size() != pixels || pixmap.devicePixelRatio() != ratio;
     };
     if (stale(backdrop)) {
-        backdrop = RenderBackdrop(pixels, ratio, art, tint);
+        backdrop = RenderBackdrop(pixels, ratio, art, tint, fallback_art);
     }
     QPainter painter(this);
     if (fade.state() == QAbstractAnimation::Running) {

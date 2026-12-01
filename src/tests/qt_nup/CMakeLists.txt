@@ -3,6 +3,7 @@
 
 add_executable(nup_dialog_tests
     nup_dialog.cpp
+    ../../lichii/game/artwork_image.cpp
     ../../lichii/nup_dialogs.cpp
     ../../lichii/nup_dialogs.h
     ../../lichii/util/icon_search.cpp

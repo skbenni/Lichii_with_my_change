@@ -14,6 +14,7 @@ public:
     explicit GameTree(QWidget* parent = nullptr);
 
     void SetModel(QAbstractItemModel* model);
+    void UpdateIconSize();
 
     void SaveInterfaceLayout();
     void LoadInterfaceLayout();
@@ -23,4 +24,5 @@ public:
 protected:
     void drawRow(QPainter* painter, const QStyleOptionViewItem& option,
                  const QModelIndex& index) const override;
+    void resizeEvent(QResizeEvent* event) override;
 };

@@ -44,8 +44,8 @@ QImage SquareIcon(const QImage& source) {
     const int x = (source.width() - side) / 2;
     const int y = (source.height() - side) / (source.height() > source.width() ? 3 : 2);
     QImage image = source.copy(x, y, side, side).convertToFormat(QImage::Format_RGBA8888);
-    if (side != IconSize) {
-        image = image.scaled(IconSize, IconSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (side > MaxIconSize) {
+        image = image.scaled(MaxIconSize, MaxIconSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
     return image;
 }
@@ -58,11 +58,12 @@ void PaintIcon(QPainter& painter, const QRectF& bounds, const QPixmap& source, q
     const QRectF target(bounds.center() - QPointF(size.width() / 2, size.height() / 2), size);
     const qreal ratio = painter.device()->devicePixelRatioF();
     const QSize pixels = (size * ratio).toSize().expandedTo({1, 1});
-    const QString key = QStringLiteral("artwork-icon:%1:%2x%3:%4")
+    const QString key = QStringLiteral("artwork-icon:%1:%2x%3:%4:%5")
                             .arg(source.cacheKey())
                             .arg(pixels.width())
                             .arg(pixels.height())
-                            .arg(radius * ratio);
+                            .arg(radius)
+                            .arg(ratio);
     QPixmap rounded;
     if (!QPixmapCache::find(key, &rounded)) {
         rounded = QPixmap(pixels);

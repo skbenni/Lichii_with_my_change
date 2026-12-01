@@ -28,7 +28,7 @@
 namespace Spotlight {
 namespace {
 
-constexpr int MaxWidth = 1920;
+constexpr int MaxSide = 3840;
 constexpr qsizetype MaxCacheKiB = 64 * 1024;
 const QString SteamGridDbSource = QStringLiteral("steamgriddb");
 const QString IiDbSource = QStringLiteral("iidb");
@@ -51,8 +51,8 @@ QImage Store(u64 program_id, QImage image) {
     if (image.isNull()) {
         return {};
     }
-    if (image.width() > MaxWidth) {
-        image = image.scaledToWidth(MaxWidth, Qt::SmoothTransformation);
+    if (image.width() > MaxSide || image.height() > MaxSide) {
+        image = image.scaled(MaxSide, MaxSide, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
     image = image.convertToFormat(QImage::Format_RGB32);
     if (!WriteFile(ArtPath(program_id, "jpg"),
@@ -227,7 +227,7 @@ void HeroArt::SearchIiDB(const Lookup& lookup, QStringList searched, bool failed
                                            watcher->setFuture(QtConcurrent::run(
                                                &pool, [id = lookup.program_id, bytes] {
                                                    return Store(id, ArtworkImage::Decode(
-                                                                        bytes, {MaxWidth, MaxWidth}));
+                                                                        bytes, {MaxSide, MaxSide}));
                                                }));
                                        });
                     });

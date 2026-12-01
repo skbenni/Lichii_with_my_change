@@ -495,6 +495,7 @@ void GameList::ResetViewMode() {
     // until that finishes, as OnPopulate does for every other populate.
     m_currentView->setEnabled(!m_populating);
     layout->insertWidget(0, m_currentView);
+    UpdateIconSizes();
     if (selected.isValid()) {
         m_currentView->setCurrentIndex(selected);
     }
@@ -885,6 +886,7 @@ void GameList::UpdateIconSizes() {
         carousel_view->UpdateIconSize();
         break;
     case Settings::GameListMode::TreeView:
+        tree_view->UpdateIconSize();
         break;
     }
 }
