@@ -70,9 +70,11 @@ Drop `0003`, `0004` and `0007` once a MoltenVK release with #2753 (and an equiva
 pinned.
 
 `0006` changes MoltenVK's serialized pipeline cache. A dylib without it aborts while reading a cache
-the patched one wrote, instead of rejecting it, so the commit that pins a dylib with or without these
-patches also moves the Vulkan driver pipeline cache to a new file version
-(`VideoCommon::VulkanPipelineCacheVersion`) without carrying the old one over.
+the patched one wrote, instead of rejecting it. Lichii keeps no Vulkan driver pipeline cache on
+MoltenVK (#2785: `Device::DriverCachesPipelines()`), so no such file is written or read and a pin with
+or without these patches needs no `VideoCommon::VulkanPipelineCacheVersion` bump. If that changes,
+the commit that pins a dylib with or without them has to move the cache to a new file version
+without carrying the old one over.
 
 KhronosGroup/MoltenVK#2901 (open) compiles cached libraries when they are first used instead, which
 also stops one bad library from failing the load. When the pinned MoltenVK has that:
@@ -171,6 +173,9 @@ the app itself goes to the `lichii-tester` release. A recipe change goes out in 
    release". That is on purpose: it would otherwise package the old dylib as if it were the new one.
 
 ## A new dylib discards each user's driver pipeline cache once
+
+This applies only to builds that keep a Vulkan driver pipeline cache on MoltenVK, which nx2 has not
+done since #2785.
 
 MoltenVK writes up to 8 characters of a Git short hash, read as hex, into `pipelineCacheUUID`. Outside
 a Git repository the hash is empty, and it uses its version number instead. It reads cache data
