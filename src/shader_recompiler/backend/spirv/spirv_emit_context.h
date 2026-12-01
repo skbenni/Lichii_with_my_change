@@ -422,6 +422,9 @@ public:
     /// memory from this word (A, B and C/D tiles of 16x16 fp16, 128 words each).
     std::optional<u32> tensor_scratch_word;
     Id tensor_subgroup_id{};
+    /// Set when the software matrix helpers stage their operands in shared memory: 48 uvec4 a
+    /// 32-lane subgroup, A's 16 rows then B's 8 columns, 2 uvec4 each.
+    Id software_hmma_stage{};
     /// The software matrix functions round to fp16 with a native conversion, which needs the
     /// entry point's fp16 round-to-nearest-even and denorm preserve modes.
     bool native_half_rounding{};

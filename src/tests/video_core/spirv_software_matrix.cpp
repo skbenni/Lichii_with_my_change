@@ -893,3 +893,76 @@ TEST_CASE("Native matrix lowering selects compact software helpers without legac
     code[0].words[0] += 1U << 24;
     REQUIRE_FALSE(static_cast<bool>(Ampere::LowerToMaxwell(code, false, true)));
 }
+
+TEST_CASE("Software HMMA stages its operands in shared memory where shuffles cost more",
+          "[video_core][tensor][ampere]") {
+    for (const u32 depth : {8U, 16U}) {
+        CAPTURE(depth);
+        TensorProgram fixture{1, depth};
+        fixture.profile.software_hmma_through_shared_memory = true;
+        const auto code = fixture.Emit(depth == 8 ? "staged-k8" : "staged-k16");
+        REQUIRE(Instructions(code, 345).empty()); // OpGroupNonUniformShuffle
+        REQUIRE_FALSE(HasCapability(code, 65));   // GroupNonUniformShuffle
+        // Six fragment words in, a barrier, four uvec4 a K=8 group (one loop body for K=16), and
+        // a barrier before the result leaves, both on the subgroup.
+        const auto accesses = RequireWorkgroupMemoryOperands(code, false);
+        CHECK(accesses.stores == 6);
+        CHECK(accesses.loads == 4);
+        CHECK(accesses.barriers == 2);
+        const auto constants = Constants(code);
+        for (const auto& words : Instructions(code, 224)) { // OpControlBarrier
+            CHECK(constants.at(words[0]) == 3);
+            CHECK(constants.at(words[1]) == 3);
+        }
+        const bool subgroup_id = std::ranges::any_of(
+            Instructions(code, 71), [](const auto& words) { // OpDecorate BuiltIn SubgroupId
+                return words.size() == 3 && words[1] == 11 && words[2] == 40;
+            });
+        CHECK(subgroup_id);
+        u32 roundings = 0, fmas = 0, clamps = 0;
+        for (const auto& words : Instructions(code, Op::ExtInst)) {
+            roundings += words[3] == Op::RoundEven;
+            fmas += words[3] == Op::Fma;
+            clamps += words[3] == 38; // GLSL.std.450 UMin: the warp index stays in the array
+        }
+        CHECK(roundings == 4);
+        CHECK(fmas == 32);
+        CHECK(clamps == 1);
+    }
+}
+
+TEST_CASE("Staged software HMMA keeps the shuffles where its barriers could miss lanes",
+          "[video_core][tensor][ampere]") {
+    TensorProgram fixture{1, 16};
+    fixture.profile.software_hmma_through_shared_memory = true;
+    SECTION("a workgroup row that leaves a warp unfilled") {
+        fixture.program.workgroup_size = {48, 1, 1};
+    }
+    SECTION("64-lane host subgroups") {
+        fixture.profile.max_subgroup_size = 64;
+    }
+    SECTION("staging past the shared memory limit") {
+        fixture.profile.max_compute_shared_memory_size = 1024;
+    }
+    SECTION("explicit workgroup layout") {
+        fixture.profile.support_explicit_workgroup_layout = true;
+    }
+    IR::Block head{fixture.pool};
+    IR::Block tail{fixture.pool};
+    SECTION("an HMMA inside an If") {
+        IR::IREmitter ir{head};
+        const IR::U1 cond = ir.IEqual(ir.LaneId(), ir.Imm32(0));
+        fixture.program.blocks = {&head, &fixture.block, &tail};
+        fixture.program.post_order_blocks = {&tail, &fixture.block, &head};
+        fixture.program.syntax_list = {
+            {{.block = &head}, IR::AbstractSyntaxNode::Type::Block},
+            {{.if_node = {cond, &fixture.block, &tail}}, IR::AbstractSyntaxNode::Type::If},
+            {{.block = &fixture.block}, IR::AbstractSyntaxNode::Type::Block},
+            {{.end_if = {&tail}}, IR::AbstractSyntaxNode::Type::EndIf},
+            {{.block = &tail}, IR::AbstractSyntaxNode::Type::Block},
+            {{}, IR::AbstractSyntaxNode::Type::Return}};
+    }
+    const auto code = fixture.Emit();
+    REQUIRE(Instructions(code, 345).size() == 16); // OpGroupNonUniformShuffle
+    REQUIRE(Instructions(code, 224).empty());      // OpControlBarrier
+}
