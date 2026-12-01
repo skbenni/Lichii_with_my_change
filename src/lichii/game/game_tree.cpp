@@ -234,9 +234,8 @@ void GameTree::SetModel(QAbstractItemModel* model) {
 void GameTree::UpdateIconSize() {
     const auto setting = UISettings::values.game_icon_size.GetValue();
     const int width = viewport()->width();
-    const int preferred = setting == UISettings::AutomaticGameIconSize
-                              ? std::clamp(width / 16, 48, 120)
-                              : static_cast<int>(setting);
+    const int preferred =
+        setting == UISettings::AutomaticGameIconSize ? 64 : static_cast<int>(setting);
     const int size = std::min(preferred, std::max(32, width / 6));
     if (static_cast<LibraryRowDelegate*>(itemDelegate())->SetIconSize(size)) {
         doItemsLayout();

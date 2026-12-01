@@ -475,7 +475,7 @@ void Launcher::resizeEvent(QResizeEvent* event) {
     const auto size = event->size();
     hero->setVisible(size.height() >= 560);
     const int height_budget = 206 + (size.height() - 800) * 45 / 100;
-    hero->setMaximumHeight(std::clamp(std::min(size.width() / 4, height_budget), 200, 332));
+    hero->setMaximumHeight(std::clamp(std::min(size.width() / 4, height_budget), 200, 290));
     QWidget::resizeEvent(event);
 }
 
