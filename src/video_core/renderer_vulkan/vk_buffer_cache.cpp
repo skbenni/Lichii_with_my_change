@@ -681,7 +681,7 @@ bool BufferCacheRuntime::CanReorderUpload(Buffer& buffer,
 
 void BufferCacheRuntime::CopyBuffer(VkBuffer dst_buffer, VkBuffer src_buffer,
                                     std::span<const VideoCommon::BufferCopy> copies, bool barrier,
-                                    bool can_reorder_upload) {
+                                    bool can_reorder_upload, std::source_location location) {
     if (dst_buffer == VK_NULL_HANDLE || src_buffer == VK_NULL_HANDLE) {
         return;
     }
@@ -694,10 +694,15 @@ void BufferCacheRuntime::CopyBuffer(VkBuffer dst_buffer, VkBuffer src_buffer,
         arena.Copy(src_buffer, dst_buffer, span, BufferArena::CopyMode::UploadBuffer, false);
         return;
     }
-    arena.OutsideRenderPass();
+    arena.OutsideRenderPass(location);
     // Only in-order stream uploads share barriers. Dedicated staging buffers retain their normal
     // recording path and tick-based reuse.
     const bool batched = barrier && stream && !vk_copies.empty();
+    if (batched) {
+        Scheduler::CountBatchedUpload(location);
+    } else {
+        Scheduler::CountCopy(1, location);
+    }
     arena.Copy(src_buffer, dst_buffer, span,
                batched ? BufferArena::CopyMode::Batched : BufferArena::CopyMode::Plain, barrier);
 }
