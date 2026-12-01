@@ -563,10 +563,19 @@ void BufferCacheRuntime::TickFrame(Common::SlotVector<Buffer>& slot_buffers) noe
 }
 
 bool BufferCacheRuntime::RetireBufferIfSparseSource(Buffer& buffer) {
+    // Check the aliases first: a buffer with no active or retired alias returns
+    // without allocating retirement storage, exactly as before this path cared
+    // about allocation failure.
     if (!multi_range_buffers.DropOwner(scheduler, buffer.Handle())) {
         return false;
     }
-    retired_sparse_sources.push_back({.buffer = std::move(buffer)});
+    // Allocate the retirement slot before ownership changes hands: if the deque
+    // node allocation throws, the buffer is untouched and still owned, instead of
+    // the half-constructed RetiredSparseSource destroying it while the GPU may
+    // still be reading it. The aliases retired above keep their sparse_sources
+    // record, so a later retry of this call still reports a match.
+    RetiredSparseSource& slot = retired_sparse_sources.emplace_back();
+    slot.buffer.emplace(std::move(buffer));
     return true;
 }
 

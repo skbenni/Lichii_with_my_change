@@ -444,7 +444,9 @@ private:
     QuadIndexedPass quad_index_pass;
 
     struct RetiredSparseSource {
-        Buffer buffer;
+        // Optional so a retirement slot can be allocated before the buffer moves
+        // into it; Buffer has no default constructor.
+        std::optional<Buffer> buffer;
         std::optional<u64> tick{};
     };
     std::deque<RetiredSparseSource> retired_sparse_sources;
