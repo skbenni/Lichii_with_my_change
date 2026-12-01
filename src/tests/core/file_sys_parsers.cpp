@@ -1537,22 +1537,24 @@ TEST_CASE("IPSwitch offset shift without a value does not read the next lines",
 }
 
 
-// A 0x480-byte NPDM with its ACID at 0x100 and its ACI0 at `aci_offset`.
-VirtualFile MakeNpdm(u32 aci_offset) {
-    std::vector<u8> bytes(0x480);
+// A small NPDM with its ACID at 0x100 and its ACI0 at `aci_offset`.
+VirtualFile MakeNpdm(u32 aci_offset, u64 program_id = 0, bool switch2 = false) {
+    const u32 shift = switch2 ? 0x100 : 0;
+    std::vector<u8> bytes(0x480 + shift);
     std::memcpy(bytes.data(), "META", 4);
     Put(bytes, 0x70, aci_offset);
     Put(bytes, 0x74, u32{0x40});
     Put(bytes, 0x78, u32{0x100});
-    Put(bytes, 0x7C, u32{0x240});
-    std::memcpy(bytes.data() + 0x300, "ACID", 4);
-    Put(bytes, 0x320, u32{0x240}); // file access control, ACID-relative
-    Put(bytes, 0x324, u32{0x2C});
-    std::memcpy(bytes.data() + 0x400, "ACI0", 4);
-    Put(bytes, 0x420, u32{0x40}); // file access header, ACI0-relative
-    Put(bytes, 0x424, u32{0x1C});
-    Put(bytes, 0x430, u32{0x60}); // kernel capabilities, ACI0-relative
-    Put(bytes, 0x434, u32{8});
+    Put(bytes, 0x7C, u32{0x240} + shift);
+    std::memcpy(bytes.data() + 0x300 + shift, "ACID", 4);
+    Put(bytes, 0x320 + shift, u32{0x240} + shift); // file access control, ACID-relative
+    Put(bytes, 0x324 + shift, u32{0x2C});
+    std::memcpy(bytes.data() + 0x400 + shift, "ACI0", 4);
+    Put(bytes, 0x410 + shift, program_id);
+    Put(bytes, 0x420 + shift, u32{0x40}); // file access header, ACI0-relative
+    Put(bytes, 0x424 + shift, u32{0x1C});
+    Put(bytes, 0x430 + shift, u32{0x60}); // kernel capabilities, ACI0-relative
+    Put(bytes, 0x434 + shift, u32{8});
     return MakeFile(std::move(bytes));
 }
 
@@ -1567,6 +1569,69 @@ TEST_CASE("NPDM rejects an ACI0 offset that does not point at an ACI0 block",
     for (const u32 offset : {0u, 1u, 0x100u}) {
         ProgramMetadata npdm;
         CHECK(npdm.Load(MakeNpdm(offset)) == Loader::ResultStatus::ErrorBadACIHeader);
+    }
+}
+
+TEST_CASE("Game list platform detection reuses the selected loader",
+          "[core][loader][game_list_platform]") {
+    constexpr u64 Base = 0x0100ABCD00010000ULL;
+    constexpr u64 Edition = 0x0100ABCD00020000ULL;
+    std::vector<std::pair<std::string, std::vector<u8>>> files;
+    for (const u64 id : {Base, Edition}) {
+        const bool switch2 = id == Edition;
+        CNMTHeader header{};
+        header.title_id = id;
+        header.type = TitleType::Application;
+        header.table_offset = sizeof(OptionalHeader);
+        header.number_content_entries = 1;
+        ContentRecord record{};
+        record.nca_id.fill(switch2 ? 0x22 : 0x11);
+        record.type = ContentRecordType::Program;
+        const CNMT cnmt{header, {}, {record}, {}};
+        files.emplace_back(std::to_string(id) + ".cnmt.nca",
+                           MakeDiscoveryNca(id, NcaHeader::ContentType::Meta,
+                                            MakePfs0WithFiles({{"title.cnmt", cnmt.Serialize()}})));
+        const auto npdm = MakeNpdm(switch2 ? 0x500 : 0x400, id, switch2);
+        files.emplace_back(
+            std::string(32, switch2 ? '2' : '1') + ".nca",
+            MakeDiscoveryNca(id, NcaHeader::ContentType::Program,
+                             MakePfs0WithFiles({{"main", {0}}, {"main.npdm", npdm->ReadAllBytes()}})));
+    }
+
+    const auto package = MakePfs0WithFiles(files);
+    auto card = MakeXci({"normal", "secure"});
+    constexpr size_t SecureEntry = 0x210 + 0x40;
+    Put(card, SecureEntry + 8, static_cast<u64>(package.size()));
+    card.resize(card.size() - 0xC);
+    card.insert(card.end(), package.begin(), package.end());
+    Put(card, 0x138, static_cast<u64>(card.size() - 0x200));
+
+    Core::System system{Service::Account::ProfileStorage::Scratch};
+    system.SetContentProvider(std::make_unique<ContentProviderUnion>());
+    const auto check_probe = [&system](VirtualFile file, u64 id) {
+        ReadCounter reads;
+        auto counted = std::make_shared<CountingFile>(std::move(file), reads);
+        auto loader = Loader::GetLoader(system, counted, id);
+        REQUIRE(loader != nullptr);
+        u64 resolved = 0;
+        REQUIRE(loader->ReadProgramId(resolved) == Loader::ResultStatus::Success);
+        REQUIRE(resolved == id);
+
+        reads = {};
+        const auto reference = Core::FindSwitch2Program(counted, id, 0);
+        const auto reference_bytes = reads.total;
+        const auto expected = id == Edition ? std::optional{id} : std::nullopt;
+        REQUIRE(reference == expected);
+        reads = {};
+        CHECK(loader->ReadSwitch2ProgramId(id) == expected);
+        CHECK(reads.total < reference_bytes);
+    };
+    for (size_t i = 0; i < 2; ++i) {
+        const u64 id = i == 0 ? Base : Edition;
+        CAPTURE(id);
+        check_probe(std::make_shared<VectorVfsFile>(package, "test.nsp"), id);
+        check_probe(std::make_shared<VectorVfsFile>(card, "test.xci"), id);
+        check_probe(std::make_shared<VectorVfsFile>(files[2 * i + 1].second, "test.nca"), id);
     }
 }
 
