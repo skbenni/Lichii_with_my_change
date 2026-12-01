@@ -87,7 +87,11 @@ constexpr FS::FileAccessMode ModeFlagsToFileAccessMode(OpenMode mode) {
 
 } // Anonymous namespace
 
-RealVfsFilesystem::RealVfsFilesystem() : VfsFilesystem(nullptr) {}
+RealVfsFilesystem::RealVfsFilesystem() : RealVfsFilesystem(MaxOpenFiles()) {}
+
+RealVfsFilesystem::RealVfsFilesystem(std::size_t max_open_files_)
+    : VfsFilesystem(nullptr), max_open_files(max_open_files_) {}
+
 RealVfsFilesystem::~RealVfsFilesystem() {
     in_dtor = true;
 }
@@ -346,9 +350,10 @@ void RealVfsFilesystem::CloseReferenceLocked(FileReference& reference) {
 }
 
 void RealVfsFilesystem::CloseFileLocked(FileReference& reference) {
-    if (reference.wrote && !writeback_observers.empty()) {
+    if (reference.wrote) {
         const bool had_error = reference.file->HasError();
         if (!reference.file->Close() || had_error) {
+            reference.pending_close_error = true;
             for (const auto& observer : writeback_observers) {
                 if (IsWithinRoot(observer.path, reference.path)) {
                     if (const auto failed = observer.failed.lock()) {
@@ -364,7 +369,7 @@ void RealVfsFilesystem::CloseFileLocked(FileReference& reference) {
 }
 
 void RealVfsFilesystem::EvictSingleReferenceLocked() {
-    if (num_open_files < MaxOpenFiles() || open_references.empty()) {
+    if (num_open_files < max_open_files || open_references.empty()) {
         return;
     }
 
@@ -465,6 +470,16 @@ std::size_t RealVfsFile::Write(const u8* data, std::size_t length, std::size_t o
     const auto written = reference->file->WriteSpan(std::span{data, length});
     reference->wrote |= written != 0;
     return written;
+}
+
+bool RealVfsFile::Flush() {
+    if (!IsWritable()) {
+        return true;
+    }
+    std::scoped_lock lk{base.list_lock};
+    const bool close_failed = std::exchange(reference->pending_close_error, false);
+    const bool flushed = !reference->file || (reference->file->Flush() && !reference->file->HasError());
+    return flushed && !close_failed;
 }
 
 bool RealVfsFile::Rename(std::string_view name) {

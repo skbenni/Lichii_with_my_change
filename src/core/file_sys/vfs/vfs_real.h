@@ -23,6 +23,7 @@ struct FileReference : public Common::IntrusiveListBaseNode<FileReference> {
     std::string path;
     std::optional<u64> size;
     std::shared_ptr<Common::FS::IOFile> file{};
+    bool pending_close_error{};
     bool detached{};
     bool wrote{};
 };
@@ -33,6 +34,7 @@ class RealVfsDirectory;
 class RealVfsFilesystem : public VfsFilesystem {
 public:
     RealVfsFilesystem();
+    explicit RealVfsFilesystem(std::size_t max_open_files_);
     ~RealVfsFilesystem() override;
 
     std::string GetName() const override;
@@ -67,6 +69,7 @@ private:
     ReferenceListType open_references;
     ReferenceListType closed_references;
     std::mutex list_lock;
+    const std::size_t max_open_files;
     size_t num_open_files{};
     // TODO: Workaround for improper dtor() ordering on clang + FreeBSD
     bool in_dtor = false;
@@ -110,6 +113,7 @@ public:
     bool IsReadable() const override;
     std::size_t Read(u8* data, std::size_t length, std::size_t offset) const override;
     std::size_t Write(const u8* data, std::size_t length, std::size_t offset) override;
+    bool Flush() override;
     bool Rename(std::string_view name) override;
 
 private:

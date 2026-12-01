@@ -140,7 +140,7 @@ private:
     }
 
     Result DoFlush() {
-        // Exists for SDK compatibiltity -- No need to flush file.
+        R_UNLESS(backend->Flush(), ResultUnknown);
         R_SUCCEED();
     }
 
@@ -157,6 +157,9 @@ private:
             R_UNLESS(offset + static_cast<s64>(size) <= static_cast<s64>(old_size),
                      ResultNotEnoughFreeSpace);
             R_THROW(ResultUnknown);
+        }
+        if (option.HasFlushFlag()) {
+            R_RETURN(this->DoFlush());
         }
         R_SUCCEED();
     }
