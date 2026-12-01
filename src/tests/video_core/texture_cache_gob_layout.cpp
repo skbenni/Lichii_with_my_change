@@ -237,7 +237,7 @@ struct TextureCacheTestAccess {
         auto& channel = *cache.channel_state;
         auto& image = cache.slot_images[id];
         const auto view = cache.FindOrEmplaceImageView(id, ImageViewInfo{tic, 0});
-        image.xc2_lut_view = true;
+        image.xc2_gob_view = true;
         channel.image_views.emplace(tic, view);
         cache.image_view_descriptors[view].emplace_back(cache.current_channel_id, tic);
     }
