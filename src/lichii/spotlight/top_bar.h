@@ -38,8 +38,10 @@ public:
 
 private:
     void SetHoveredMaximize(WindowButton* button);
+    void ScheduleGeometrySync(QWidget& window);
 
     QPointer<WindowButton> hovered_maximize;
+    bool geometry_sync_pending = false;
 };
 #else
 inline constexpr bool NativeMainWindowFrame = false;

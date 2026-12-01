@@ -11,6 +11,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWindow>
 
@@ -235,6 +236,24 @@ void FitMaximizedClient(RECT& bounds) {
     }
 }
 
+// Qt keeps the client size it last saw in WM_SIZE. A size change Qt did not record, such as one
+// a DPI change makes, leaves it painting only that old size; a WM_SIZE makes it read the real one.
+void SyncClientGeometry(QWidget& window) {
+    const auto hwnd = reinterpret_cast<HWND>(window.internalWinId());
+    RECT client{};
+    if (!hwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd) || !GetClientRect(hwnd, &client)) {
+        return;
+    }
+    const qreal ratio = window.devicePixelRatioF();
+    if (qAbs(client.right - qRound(window.width() * ratio)) <= 1 &&
+        qAbs(client.bottom - qRound(window.height() * ratio)) <= 1) {
+        return;
+    }
+    SendMessageW(hwnd, WM_SIZE, IsZoomed(hwnd) ? SIZE_MAXIMIZED : SIZE_RESTORED,
+                 MAKELPARAM(client.right, client.bottom));
+    RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+}
+
 qintptr NativeResizeHit(QWidget& window, const MSG& msg) {
     RECT bounds{};
     if (IsZoomed(msg.hwnd) || !GetWindowRect(msg.hwnd, &bounds)) {
@@ -282,9 +301,19 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
         if (IsZoomed(msg.hwnd)) {
             FitMaximizedClient(bounds);
         }
-        *result = 0;
+        // Repaint the whole client after a resize instead of keeping the old pixels in a corner.
+        *result = msg.wParam ? WVR_REDRAW : 0;
         return true;
     }
+    case WM_WINDOWPOSCHANGED:
+        if (const auto flags = reinterpret_cast<const WINDOWPOS*>(msg.lParam)->flags;
+            !(flags & SWP_NOSIZE) || (flags & SWP_SHOWWINDOW)) {
+            ScheduleGeometrySync(window);
+        }
+        return false;
+    case WM_DPICHANGED:
+        ScheduleGeometrySync(window);
+        return false;
     case WM_NCHITTEST: {
         *result = HTCLIENT;
         if (QApplication::activePopupWidget()) {
@@ -334,6 +363,18 @@ bool WindowsWindowFrame::HandleMessage(QWidget& window, void* message, qintptr* 
         break;
     }
     return false;
+}
+
+void WindowsWindowFrame::ScheduleGeometrySync(QWidget& window) {
+    if (geometry_sync_pending) {
+        return;
+    }
+    geometry_sync_pending = true;
+    // Late enough that Qt has delivered the geometry of the WM_SIZE it handled itself.
+    QTimer::singleShot(200, &window, [this, &window] {
+        geometry_sync_pending = false;
+        SyncClientGeometry(window);
+    });
 }
 
 void WindowsWindowFrame::SetHoveredMaximize(WindowButton* button) {
