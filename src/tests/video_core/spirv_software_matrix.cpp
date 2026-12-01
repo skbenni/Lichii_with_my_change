@@ -17,6 +17,8 @@
 #include "shader_recompiler/frontend/ampere/lower_to_maxwell.h"
 #include "shader_recompiler/frontend/ir/ir_emitter.h"
 #include "shader_recompiler/frontend/maxwell/decode.h"
+#include "video_core/renderer_vulkan/pipeline_shader_emission.h"
+#include "video_core/renderer_vulkan/vk_compute_pipeline.h"
 
 namespace {
 using namespace Shader;
@@ -575,6 +577,50 @@ WorkgroupMemoryOperands RequireWorkgroupMemoryOperands(const std::vector<u32>& c
 }
 
 } // namespace
+
+TEST_CASE("A deferred compute pipeline asks for full subgroups for its cooperative HMMA",
+          "[video_core][tensor][ampere]") {
+    // The pipeline copies the program's info when it is made, and its build flag starts as that
+    // info's; its job emits the SPIR-V later and sets the flag, leaving the info as it was.
+    TensorProgram fixture{3, 16};
+    fixture.profile.support_cooperative_hmma = true;
+    const Shader::Info pipeline_info = fixture.program.info;
+    bool uses_cooperative_matrix = pipeline_info.uses_cooperative_matrix;
+    REQUIRE((Vulkan::ComputeStageCreateFlags(uses_cooperative_matrix) &
+             VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT) == 0);
+    const auto code = Vulkan::EmitDeferredComputeShader(fixture.profile, fixture.program, 0x1234,
+                                                        uses_cooperative_matrix);
+    REQUIRE(HasCapability(code, CAPABILITY_COOPERATIVE_MATRIX));
+    CHECK((Vulkan::ComputeStageCreateFlags(uses_cooperative_matrix) &
+           VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT) != 0);
+}
+
+TEST_CASE("A deferred compute pipeline that uses the reference SPIR-V takes the reference's "
+          "requirements",
+          "[video_core][tensor][ampere]") {
+    // Nx2Perf::Verify emits a reference before the pipeline copies the info. On the 16x16x16
+    // path that reserves cooperative scratch in the program's shared memory, so the job's own
+    // emission reserves again from the raised size. Past the limit, it falls back to the
+    // software helper, its SPIR-V differs, and the reference's cooperative SPIR-V is used: the
+    // pipeline must keep the full subgroups that SPIR-V needs.
+    TensorProgram fixture{3, 16};
+    fixture.profile.support_cooperative_hmma_16x16x16 = true;
+    fixture.profile.max_compute_shared_memory_size = 2 * 384 * 4;
+    const std::vector<u32> reference =
+        Vulkan::EmitComputeShader(fixture.profile, fixture.program, 0x1234);
+    REQUIRE(HasCapability(reference, CAPABILITY_COOPERATIVE_MATRIX));
+    const Shader::Info reference_info = fixture.program.info;
+    REQUIRE(reference_info.uses_cooperative_matrix);
+    bool uses_cooperative_matrix = fixture.program.info.uses_cooperative_matrix;
+    const auto code =
+        Vulkan::EmitDeferredComputeShader(fixture.profile, fixture.program, 0x1234,
+                                          uses_cooperative_matrix, reference, &reference_info);
+    // The job's emission fell back, and the reference replaced it.
+    REQUIRE_FALSE(fixture.program.info.uses_cooperative_matrix);
+    REQUIRE(code == reference);
+    CHECK((Vulkan::ComputeStageCreateFlags(uses_cooperative_matrix) &
+           VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT) != 0);
+}
 
 TEST_CASE("Cooperative HMMA replaces the K16 software helper", "[video_core][tensor][ampere]") {
     TensorProgram fixture{3, 16};
