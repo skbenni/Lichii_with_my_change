@@ -1364,7 +1364,8 @@ FN_MAX_LIMIT_LIST
     /// emulator keeps none on top: a VkPipelineCache only kept every pipeline the title ever built
     /// in host memory (title 1: a 245 MB file, ~0.35 GB of RAM for the session) and copied it whole
     /// at each save, which stalled frames, and pipelines built no slower without it. RADV keeps
-    /// one too through Mesa's shader cache, unless it is disabled.
+    /// one too through Mesa's shader cache, unless it is disabled. On MoltenVK, Metal's own shader
+    /// cache keeps what its compiler built, and a VkPipelineCache costs far more than it saves.
     bool DriverCachesPipelines() const noexcept;
 
     bool IsMoltenVK() const noexcept {
