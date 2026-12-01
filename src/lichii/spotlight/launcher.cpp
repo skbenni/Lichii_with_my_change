@@ -26,6 +26,7 @@
 #include "lichii/spotlight/nextendo_live.h"
 #include "lichii/spotlight/theme.h"
 #include "lichii/spotlight/top_bar.h"
+#include "qt_common/config/uisettings.h"
 
 namespace Spotlight {
 namespace {
@@ -95,8 +96,10 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
     if constexpr (ClientFrame) {
         more->addSeparator();
         pin_menu->setCheckable(true);
+        pin_menu->setChecked(UISettings::values.show_menu_bar.GetValue());
         more->addAction(pin_menu);
-        connect(pin_menu, &QAction::toggled, this, [this] {
+        connect(pin_menu, &QAction::toggled, this, [this](bool checked) {
+            UISettings::values.show_menu_bar = checked;
             temporary_menu = false;
             UpdateChrome();
         });

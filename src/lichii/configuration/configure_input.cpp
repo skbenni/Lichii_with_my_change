@@ -35,6 +35,7 @@
 #include "lichii/configuration/configure_touchscreen_advanced.h"
 #include "lichii/configuration/configure_vibration.h"
 #include "lichii/configuration/input_profiles.h"
+#include "lichii/spotlight/settings_page.h"
 #include "lichii/spotlight/widgets.h"
 
 namespace {
@@ -78,6 +79,11 @@ ConfigureInput::ConfigureInput(Core::System& system_, QWidget* parent)
     });
     for (auto* widget : {ui->consoleInputSettings, ui->connectedControllers}) {
         widget->setProperty("spotlightTransparent", true);
+    }
+    for (auto* group : {ui->vibrationGroup, ui->motionGroup}) {
+        ui->consoleInputSettingsLayout->insertWidget(
+            ui->consoleInputSettingsLayout->indexOf(group) + 1,
+            Spotlight::SettingsPage::BindToggle(group));
     }
 }
 

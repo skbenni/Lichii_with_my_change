@@ -810,7 +810,10 @@ void ConfigureDialog::ApplyConfiguration() {
         input_tab->ApplyConfiguration();
         auto& players = Settings::values.players.GetValue();
         for (int i = 0; i < vibration_strength.size(); ++i) {
-            players[i].vibration_strength = vibration_strength[i];
+            players[i].vibration_enabled = vibration_strength[i] > 0;
+            if (vibration_strength[i] > 0) {
+                players[i].vibration_strength = vibration_strength[i];
+            }
         }
     }
     hotkeys_tab->ApplyConfiguration(registry);
@@ -2207,6 +2210,13 @@ void ConfigureDialog::BuildControls(int category, int shortcuts) {
     QList<QCheckBox*> connected;
     const auto& players = Settings::values.players.GetValue();
     vibration_strength.clear();
+    const auto player_vibration = [](const Settings::PlayerInput& player) {
+        return player.vibration_enabled ? player.vibration_strength : 0;
+    };
+    const auto vibration_text = [](int value) {
+        return value == 0 ? tr("Off") : tr("%1%").arg(value);
+    };
+    QList<QSlider*> vibration_sliders;
     const auto configure_pair = [](QGroupBox* group, QPushButton* configure) {
         auto* manage = SettingsPage::Manage(tr("Configure"));
         manage->setEnabled(group->isChecked());
@@ -2227,7 +2237,7 @@ void ConfigureDialog::BuildControls(int category, int shortcuts) {
         player_names.append(tr("P%1").arg(i + 1));
         auto* state = input_tab->PlayerConnected(i);
         connected.append(state);
-        vibration_strength.append(players[i].vibration_strength);
+        vibration_strength.append(player_vibration(players[i]));
         auto* type = pages[i]->findChild<QComboBox*>(QStringLiteral("comboControllerType"));
         auto* profile = pages[i]->findChild<QComboBox*>(QStringLiteral("comboProfiles"));
         auto* device = pages[i]->findChild<QComboBox*>(QStringLiteral("comboDevices"));
@@ -2325,15 +2335,17 @@ void ConfigureDialog::BuildControls(int category, int shortcuts) {
         vibration_layout->setSpacing(6);
         auto* slider = new QSlider(Qt::Horizontal, vibration);
         slider->hide();
-        slider->setRange(1, 150);
+        slider->setRange(0, 150);
         slider->setValue(vibration_strength[i]);
-        auto* strength = SettingsPage::Text(tr("%1%").arg(slider->value()), 13, 600);
+        vibration_sliders.append(slider);
+        auto* strength = SettingsPage::Text(vibration_text(slider->value()), 13, 600);
         strength->setMinimumWidth(44);
         strength->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        connect(slider, &QSlider::valueChanged, strength, [this, i, strength](int value) {
-            vibration_strength[i] = value;
-            strength->setText(tr("%1%").arg(value));
-        });
+        connect(slider, &QSlider::valueChanged, strength,
+                [this, i, strength, vibration_text](int value) {
+                    vibration_strength[i] = value;
+                    strength->setText(vibration_text(value));
+                });
         vibration_layout->addWidget(SettingsPage::BindSlider(slider));
         vibration_layout->addWidget(strength);
         SettingsPage::AddRow(rows, tr("Vibration"), tr("Rumble strength for this player"),
@@ -2378,11 +2390,24 @@ void ConfigureDialog::BuildControls(int category, int shortcuts) {
     SettingsPage::AddRow(controllers, tr("Connected"),
                          tr("The player picked above; players connect in order"),
                          QStringLiteral("power"), Tints::Blue(), connected_toggles);
+    auto* vibration_button = input_tab->findChild<QPushButton*>(QStringLiteral("vibrationButton"));
     SettingsPage::AddRow(
         controllers, tr("Vibration"), tr("Rumble on or off, and per-controller tests"),
         QStringLiteral("vibrate"), Tints::Lavender(),
         configure_pair(input_tab->findChild<QGroupBox*>(QStringLiteral("vibrationGroup")),
-                       input_tab->findChild<QPushButton*>(QStringLiteral("vibrationButton"))));
+                       vibration_button));
+    auto loaded_vibration = vibration_strength;
+    connect(vibration_button, &QPushButton::clicked, this,
+            [vibration_sliders, loaded_vibration, player_vibration]() mutable {
+                const auto& current = Settings::values.players.GetValue();
+                for (int i = 0; i < vibration_sliders.size(); ++i) {
+                    const int value = player_vibration(current[i]);
+                    if (value != loaded_vibration[i]) {
+                        loaded_vibration[i] = value;
+                        vibration_sliders[i]->setValue(value);
+                    }
+                }
+            });
 
     auto* docked = input_tab->findChild<QRadioButton*>(QStringLiteral("radioDocked"));
     auto* handheld = input_tab->findChild<QRadioButton*>(QStringLiteral("radioUndocked"));
