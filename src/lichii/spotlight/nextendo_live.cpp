@@ -751,6 +751,11 @@ void NextendoGameLine::Refresh() {
         parts << tr("Online with version %1")
                      .arg(QString::fromUtf8(switch2->version.data(),
                                             static_cast<qsizetype>(switch2->version.size())));
+        const auto account = Common::Nextendo::LoadAccount(
+            Service::Account::Nextendo::CurrentProfile(*QtCommon::system));
+        if (account && !Common::Nextendo::MissingSwitch2Scope(program_id, *account).empty()) {
+            parts << tr("Sign in again to allow NextRupees");
+        }
     }
     friends = friend_names.isEmpty() ? QString{} : Friends(friend_names.size());
     playing = game != nullptr && game->players > 0;

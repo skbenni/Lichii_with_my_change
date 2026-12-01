@@ -6,6 +6,7 @@
 
 #include <openssl/evp.h>
 
+#include "common/nextendo.h"
 #include "common/nextendo_switch2.h"
 
 namespace Common::Nextendo {
@@ -13,7 +14,9 @@ namespace Common::Nextendo {
 namespace {
 
 constexpr std::array Switch2Titles{
-    Switch2Title{0x0400C3F00006E000, "Mario Kart World", "t-e96531c6-lp1", "1.8.0"},
+    Switch2Title{0x0400C3F00006E000, "Mario Kart World", "t-e96531c6-lp1", "1.8.0", ""},
+    Switch2Title{0x0400486024DEC000, "The Legend of Zelda: Ocarina of Time", "t-12f3952d-lp1",
+                 "1.1.1", "nextrupees.user"},
 };
 
 // nextendo-npln-class2-ca-g3.pem, SHA-256
@@ -46,6 +49,14 @@ const Switch2Title* FindSwitch2Title(u64 program_id) {
         return title.program_id == application;
     });
     return it == Switch2Titles.end() ? nullptr : &*it;
+}
+
+std::string_view MissingSwitch2Scope(u64 program_id, const Account& account) {
+    const auto* title = FindSwitch2Title(program_id);
+    if (title == nullptr || title->scope.empty() || HasGrantedScope(account, title->scope)) {
+        return {};
+    }
+    return title->scope;
 }
 
 std::vector<u8> NplnRootCertificate() {

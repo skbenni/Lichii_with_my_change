@@ -1431,6 +1431,10 @@ bool HasSocialScopes(const Account& account) {
     return HasScope(account.scope, "friends") && HasScope(account.scope, "presence");
 }
 
+bool HasGrantedScope(const Account& account, std::string_view scope) {
+    return HasScope(account.scope, scope);
+}
+
 std::optional<FriendList> ParseFriendList(std::string_view body) {
     try {
         const auto json = nlohmann::json::parse(body);
