@@ -114,7 +114,7 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
     more->AddSharedMenu(actions.tools, Icon(u"wrench", Color::MenuInk, 16));
     more->AddSharedMenu(actions.multiplayer, Icon(u"users", Color::MenuInk, 16));
     more->AddSharedMenu(actions.help, Icon(u"question", Color::MenuInk, 16));
-    if constexpr (ClientFrame) {
+    if constexpr (HiddenMenuBar) {
         more->addSeparator();
         pin_menu->setCheckable(true);
         pin_menu->setChecked(UISettings::values.show_menu_bar.GetValue());
@@ -128,7 +128,7 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
             temporary_menu = false;
             UpdateChrome();
         });
-        if constexpr (!NativeMainWindowFrame) {
+        if (QtFramelessMainWindow()) {
             edges = new FrameEdges(owner);
         }
         qApp->installEventFilter(this);
@@ -183,7 +183,7 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
 }
 
 Launcher::~Launcher() {
-    if constexpr (ClientFrame) {
+    if constexpr (HiddenMenuBar) {
         qApp->removeEventFilter(this);
     }
 }
@@ -214,11 +214,11 @@ void Launcher::SetInlineFullscreen(bool fullscreen) {
 }
 
 void Launcher::UpdateChrome() {
-    if constexpr (ClientFrame) {
+    if constexpr (HiddenMenuBar) {
         running_title->setVisible(inline_emulation && !inline_fullscreen);
         owner->menuBar()->setVisible(!inline_fullscreen &&
                                      (pin_menu->isChecked() || temporary_menu));
-        if constexpr (!NativeMainWindowFrame) {
+        if (edges) {
             edges->setGeometry(owner->rect());
             edges->setVisible(!inline_fullscreen && !owner->isFullScreen() &&
                               !owner->isMaximized());

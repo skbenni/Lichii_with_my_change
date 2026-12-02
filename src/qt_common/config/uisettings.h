@@ -101,6 +101,7 @@ struct Values {
     Setting<bool> show_filter_bar{linkage, true, "showFilterBar", Category::Ui};
     Setting<bool> show_status_bar{linkage, true, "showStatusBar", Category::Ui};
     Setting<bool> show_menu_bar{linkage, false, "showMenuBar", Category::Ui};
+    Setting<bool> system_title_bar{linkage, false, "system_title_bar", Category::UiGeneral};
 
     SwitchableSetting<ConfirmStop> confirm_before_stopping{linkage,
                                                            ConfirmStop::Ask_Always,

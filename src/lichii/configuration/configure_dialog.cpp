@@ -919,7 +919,7 @@ void ConfigureDialog::OnLanguageChanged(const QString& locale) {
 }
 
 void ConfigureDialog::BuildSettings() {
-    setWindowFlag(Qt::FramelessWindowHint, Spotlight::ClientFrame);
+    setWindowFlag(Qt::FramelessWindowHint, Spotlight::ClientFrame());
     settings_page = new SettingsPage(this, false);
     for (const char* name :
          {"label_external_desc", "external_content_list", "add_external_dir_button",
@@ -1140,6 +1140,7 @@ void ConfigureDialog::BuildSettings() {
                  QStringLiteral("perform_vulkan_check|%1").arg(tr("Check Vulkan at startup"))}},
         },
         {QStringLiteral("select_user_on_boot"),
+         QStringLiteral("system_title_bar"),
          QStringLiteral("toggle_gdbstub"),
          QStringLiteral("gdbport_spinbox"),
          QStringLiteral("gpu_log_level"),
@@ -1984,6 +1985,13 @@ void ConfigureDialog::BuildGeneral(int general, int library, int controls) {
     SettingsPage::AddRow(look_rows, tr("Launcher language"),
                          tr("Menus and settings. Games use System › Language."),
                          QStringLiteral("translate"), Tints::Blue(), language_combo);
+#ifndef __APPLE__
+    AddSettingRow(
+        look_rows, general_tab.get(), UISettings::values.system_title_bar,
+        tr("Use system title bar"),
+        tr("Your desktop draws the title bar. Restart Lichii to apply."),
+        QStringLiteral("frame-corners"), Tints::Lavender());
+#endif
 
     auto* play_rows = settings_page->AddSection(general, tr("While you play"));
     AddSettingRow(play_rows, general_tab.get(), UISettings::values.pause_when_in_background,

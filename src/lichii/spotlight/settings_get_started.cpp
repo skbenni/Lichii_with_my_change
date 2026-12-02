@@ -406,7 +406,7 @@ GetStarted::GetStarted(QWidget* parent, Core::System& system_, Setup setup_)
     setWindowTitle(tr("Get Started"));
     setStyleSheet(
         QStringLiteral("QWidget[spotlightTransparent=true] { background: transparent; }"));
-    setWindowFlag(Qt::FramelessWindowHint, ClientFrame);
+    setWindowFlag(Qt::FramelessWindowHint, ClientFrame());
     setGeometry(parent->geometry());
     FadeInOnShow(this);
 
@@ -559,7 +559,7 @@ GetStarted::GetStarted(QWidget* parent, Core::System& system_, Setup setup_)
     bar_column->addLayout(bar_row);
     bar_column->addStretch();
     title_bar = bar;
-    if constexpr (ClientFrame) {
+    if (ClientFrame()) {
         edges = new FrameEdges(this);
     }
 
