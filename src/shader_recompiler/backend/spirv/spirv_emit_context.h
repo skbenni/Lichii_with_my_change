@@ -470,6 +470,8 @@ public:
     Id mesh_task_args_buffer{};
     Id mesh_task_lookup{};
     Id mesh_group_index{};
+
+    Id compute_mesh_prologue{};
     /// NumWorkgroups of a native mesh program (Profile::has_broken_mesh_user_sgprs only).
     Id mesh_num_workgroups{};
 
@@ -531,6 +533,7 @@ private:
     void DefineMesh(const IR::Program& program);
     void DefineMeshEmulationOutput();
     void DefineMeshTaskLookup();
+    void DefineComputeMeshPrologue();
 };
 
 } // namespace Shader::Backend::SPIRV

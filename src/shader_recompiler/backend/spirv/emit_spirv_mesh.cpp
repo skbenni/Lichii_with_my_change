@@ -451,90 +451,92 @@ void EmitContext::DefineMeshTaskLookup() {
     OpFunctionEnd();
 }
 
-void EmitMeshPrologue(EmitContext& ctx) {
-    // No branches here: the entry block's label is a phi predecessor for later blocks.
-    const bool as_compute{ctx.runtime_info.mesh_as_compute};
-    if (ctx.stage == Stage::Task) {
-        if (!as_compute) {
-            // A task that culls all its threads never writes the mesh workgroup count, and the
-            // payload starts undefined: launching that many mesh workgroups hangs the GPU.
-            // Every invocation stores the zero (upstream 8e87cf5a66).
-            ctx.OpStore(PayloadWord(ctx, ctx.Const(1U)), ctx.u32_zero_value);
-            Barrier(ctx);
-            return;
-        }
-    } else if (ctx.stage != Stage::Mesh) {
+void EmitContext::DefineComputeMeshPrologue() {
+    if (!runtime_info.mesh_as_compute || (stage != Stage::Task && stage != Stage::Mesh)) {
         return;
-    } else {
+    }
+    compute_mesh_prologue =
+        OpFunction(void_id, spv::FunctionControlMask::MaskNone, TypeFunction(void_id));
+    AddLabel(OpLabel());
+    if (stage == Stage::Mesh) {
+        // Every invocation stores the zero.
+        OpStore(mesh_primitive_count, u32_zero_value);
+    }
+    const Id invocation{LocalInvocation(*this)};
+    const u32 step{(std::max)(mesh_threads, 1U)};
+    const auto for_each_element = [&](u32 count, const auto& write) {
+        for (u32 first = 0; first < count; first += step) {
+            const Id index{OpIAdd(U32[1], invocation, Const(first))};
+            const auto store = [&] { write(index); };
+            if (first + step > count) {
+                If(*this, OpULessThan(U1, index, Const(count)), store);
+            } else {
+                store();
+            }
+        }
+    };
+    const bool has_task{Sirit::ValidId(mesh_group_index)};
+    const u32 stride{(std::max)(runtime_info.mesh_task_payload_stride, 1U)};
+    Id block{};
+    if (has_task) {
+        // Find this workgroup's task and its index within the task's mesh workgroups.
+        const Id global{WorkgroupX(*this)};
+        const Id task{OpFunctionCall(U32[1], mesh_task_lookup, global)};
+        const Id first_group{OpLoad(U32[1], BufferWord(*this, mesh_task_offsets_buffer, task))};
+        OpStore(mesh_group_index, OpISub(U32[1], global, first_group));
+        block = OpIMul(U32[1], task, Const(stride));
+    }
+    // The task wrote stride words; words past them (or with no task) read zero.
+    for_each_element(mesh_info.payload_words, [&](Id word) {
+        Id value{u32_zero_value};
+        if (has_task) {
+            const Id source{OpUMin(U32[1], word, Const(stride - 1))};
+            const Id loaded{OpLoad(U32[1], BufferWord(*this, mesh_task_payload_buffer,
+                                                      OpIAdd(U32[1], block, source)))};
+            value = OpSelect(U32[1], OpULessThan(U1, word, Const(stride)), loaded, u32_zero_value);
+        }
+        OpStore(OpAccessChain(mesh_payload_u32, mesh_payload, word), value);
+    });
+    if (stage == Stage::Mesh) {
+        // A vertex the program never wrote starts as NaN, which the rasterizer drops.
+        const auto& lines{mesh_info.vertex_lines};
+        const u32 num_lines{static_cast<u32>(lines.size())};
+        const Id nan{Const(0x7fc00000U)};
+        for (u32 line = 0; line < num_lines; ++line) {
+            const auto attribute{static_cast<IR::Attribute>(lines[line])};
+            if (attribute < IR::Attribute::PositionX || attribute > IR::Attribute::PositionW) {
+                continue;
+            }
+            for_each_element(mesh_info.max_vertices, [&](Id vertex) {
+                const Id group{OpShiftRightLogical(U32[1], vertex, Const(5U))};
+                const Id slot{OpBitwiseAnd(U32[1], vertex, Const(31U))};
+                const Id index{OpIAdd(U32[1], OpIMul(U32[1], group, Const(num_lines * 32)),
+                                      OpIAdd(U32[1], slot, Const(line * 32)))};
+                OpStore(SharedWord(*this, mesh_attributes, index), nan);
+            });
+        }
+    }
+    Barrier(*this);
+    OpReturn();
+    OpFunctionEnd();
+}
+
+void EmitMeshPrologue(EmitContext& ctx) {
+    // Keep the entry block's label a phi predecessor by branching only in the helper.
+    if (Sirit::ValidId(ctx.compute_mesh_prologue)) {
+        ctx.OpFunctionCall(ctx.void_id, ctx.compute_mesh_prologue);
+        return;
+    }
+    if (ctx.stage == Stage::Task) {
+        // A task that culls all its threads never writes the mesh workgroup count, and the
+        // payload starts undefined: launching that many mesh workgroups hangs the GPU.
+        // Every invocation stores the zero (upstream 8e87cf5a66).
+        ctx.OpStore(PayloadWord(ctx, ctx.Const(1U)), ctx.u32_zero_value);
+    } else if (ctx.stage == Stage::Mesh) {
         // Every invocation stores the zero.
         ctx.OpStore(ctx.mesh_primitive_count, ctx.u32_zero_value);
-    }
-    if (as_compute) {
-        const Id invocation{LocalInvocation(ctx)};
-        const u32 step{(std::max)(ctx.mesh_threads, 1U)};
-        const u32 words{ctx.mesh_info.payload_words};
-        if (ctx.stage == Stage::Mesh && Sirit::ValidId(ctx.mesh_group_index)) {
-            // Mesh emulation with a task: find this workgroup's task and its index within the
-            // task's mesh workgroups, and copy the task's payload into the input region. Words
-            // past the payload are clamped to its last one, so every store writes a real word.
-            const Id global{WorkgroupX(ctx)};
-            const Id task{ctx.OpFunctionCall(ctx.U32[1], ctx.mesh_task_lookup, global)};
-            const Id first_group{
-                ctx.OpLoad(ctx.U32[1], BufferWord(ctx, ctx.mesh_task_offsets_buffer, task))};
-            ctx.OpStore(ctx.mesh_group_index, ctx.OpISub(ctx.U32[1], global, first_group));
-            // The task wrote stride words; words past them (a larger mesh region) read zero.
-            const u32 stride{(std::max)(ctx.runtime_info.mesh_task_payload_stride, 1U)};
-            const Id block{ctx.OpIMul(ctx.U32[1], task, ctx.Const(stride))};
-            for (u32 first = 0; first < words; first += step) {
-                const Id word{ctx.OpUMin(ctx.U32[1],
-                                         ctx.OpIAdd(ctx.U32[1], invocation, ctx.Const(first)),
-                                         ctx.Const(words - 1))};
-                const Id source{ctx.OpUMin(ctx.U32[1], word, ctx.Const(stride - 1))};
-                const Id value{ctx.OpLoad(ctx.U32[1],
-                                          BufferWord(ctx, ctx.mesh_task_payload_buffer,
-                                                     ctx.OpIAdd(ctx.U32[1], block, source)))};
-                ctx.OpStore(PayloadWord(ctx, word),
-                            ctx.OpSelect(ctx.U32[1],
-                                         ctx.OpULessThan(ctx.U1, word, ctx.Const(stride)), value,
-                                         ctx.u32_zero_value));
-            }
-        } else {
-            // Without a task (and for the task's own output): plain workgroup memory, zeroed so
-            // words nobody writes read as zero, not garbage. Indices past the region are clamped
-            // to its last word, which is zeroed as well.
-            for (u32 first = 0; first < words; first += step) {
-                ctx.OpStore(PayloadWord(ctx, ctx.OpIAdd(ctx.U32[1], invocation, ctx.Const(first))),
-                            ctx.u32_zero_value);
-            }
-        }
-        if (ctx.stage == Stage::Mesh) {
-            // Workgroup memory keeps whatever the previous workgroup left. A primitive that uses
-            // a vertex the program never wrote would draw a stray triangle, so every vertex
-            // position starts as NaN, which the rasterizer drops.
-            const auto& lines{ctx.mesh_info.vertex_lines};
-            const u32 num_lines{static_cast<u32>(lines.size())};
-            const Id nan{ctx.Const(0x7fc00000U)};
-            const u32 max_vertices{ctx.mesh_info.max_vertices};
-            for (u32 line = 0; line < num_lines; ++line) {
-                const auto attribute{static_cast<IR::Attribute>(lines[line])};
-                if (attribute < IR::Attribute::PositionX || attribute > IR::Attribute::PositionW) {
-                    continue;
-                }
-                for (u32 first = 0; first < max_vertices; first += step) {
-                    // Past the last vertex the index is clamped to it, which is a NaN store too.
-                    const Id vertex{ctx.OpUMin(ctx.U32[1],
-                                               ctx.OpIAdd(ctx.U32[1], invocation, ctx.Const(first)),
-                                               ctx.Const(max_vertices - 1))};
-                    const Id group{ctx.OpShiftRightLogical(ctx.U32[1], vertex, ctx.Const(5U))};
-                    const Id slot{ctx.OpBitwiseAnd(ctx.U32[1], vertex, ctx.Const(31U))};
-                    const Id index{ctx.OpIAdd(
-                        ctx.U32[1],
-                        ctx.OpIMul(ctx.U32[1], group, ctx.Const(num_lines * 32)),
-                        ctx.OpIAdd(ctx.U32[1], slot, ctx.Const(line * 32)))};
-                    ctx.OpStore(SharedWord(ctx, ctx.mesh_attributes, index), nan);
-                }
-            }
-        }
+    } else {
+        return;
     }
     Barrier(ctx);
 }
