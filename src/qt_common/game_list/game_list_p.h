@@ -120,6 +120,11 @@ public:
     static constexpr int HasIconRole = SortRole + 5;
     /// True when the game's main.npdm says it is a Switch 2 program.
     static constexpr int Switch2Role = SortRole + 6;
+    /// The library folder the game was found in: its path, or what the folder holds for the SD
+    /// card and NAND. Only the flat library sets it.
+    static constexpr int LibraryFolderRole = SortRole + 7;
+    /// The library folder's short name, set only when the same game is also in another folder.
+    static constexpr int LibraryFolderNameRole = SortRole + 8;
 
     GameListItemPath() = default;
     GameListItemPath(const QString& game_path, const std::vector<u8>& picture_data,

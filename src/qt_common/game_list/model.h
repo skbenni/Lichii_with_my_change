@@ -4,6 +4,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 #include <QFileSystemWatcher>
 #include <QStandardItemModel>
 #include <QStringList>
@@ -48,6 +49,10 @@ public:
     void AddDirEntry(GameListDir* entry_items);
     void AddEntry(const QList<QStandardItem*>& entry_items, GameListDir* parent);
     void DonePopulating(const QStringList& watch_list);
+    /// Whether a game shows the library folder it came from because another folder has it too.
+    bool HasLibraryFolderNames() const {
+        return has_library_folder_names;
+    }
     /// Shows the size of a loose dump's folder in every row of that game (favorites included).
     void SetFolderSize(const QString& game_path, u64 size_bytes);
 
@@ -82,8 +87,13 @@ private:
     void RemoveFavorite(u64 program_id);
     void Repopulate();
     void StopWorker();
+    void NameSharedLibraryFolders();
 
     bool m_flat = false;
+    bool has_library_folder_names = false;
+    /// The flat list's folders, kept while their games are added so each game can record its
+    /// folder.
+    std::vector<std::unique_ptr<GameListDir>> flat_dirs;
     bool scan_enabled = true;
 
     std::shared_ptr<FileSys::VfsFilesystem> vfs;

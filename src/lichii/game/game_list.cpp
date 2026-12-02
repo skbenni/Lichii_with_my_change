@@ -574,6 +574,10 @@ void GameList::UpdateLibrary() {
 }
 
 void GameList::OnPopulatingCompleted(const QStringList& watch_list) {
+    grid_view->SetFolderRow(item_model->HasLibraryFolderNames());
+    carousel_view->SetFolderRow(item_model->HasLibraryFolderNames());
+    UpdateIconSizes();
+
     // Watcher updates
     auto* watcher = item_model->GetWatcher();
     auto current_watch_list = watcher->directories();
