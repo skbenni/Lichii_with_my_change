@@ -94,11 +94,8 @@ private slots:
 
 signals:
     void LanguageChanged(const QString& locale);
-    void ExternalContentDirsChanged();
     void FullscreenOnStartChanged(bool enabled);
     void OpenGameFolderRequested(const QString& folder);
-    /// The Get Started wizard installed keys or firmware.
-    void ContentInstalled();
     void GraphicsPresetChanged();
     /// The background brightness slider moved; Spotlight::BackgroundTone holds the preview.
     void BackgroundTonePreviewed();

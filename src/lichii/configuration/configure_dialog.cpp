@@ -803,8 +803,6 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_,
     game_dirs = UISettings::values.game_dirs;
     general_tab->SetResetCallback([this] { done(QDialog::Rejected); });
     connect(ui_tab.get(), &ConfigureUi::LanguageChanged, this, &ConfigureDialog::OnLanguageChanged);
-    connect(general_tab.get(), &ConfigureGeneral::ExternalContentDirsChanged, this,
-            &ConfigureDialog::ExternalContentDirsChanged);
 
     ui->footer->setVisible(system.IsPoweredOn());
     const auto sources = FindPresetSources();
@@ -890,7 +888,6 @@ void ConfigureDialog::ApplyConfiguration() {
     }
     if (game_dirs_changed) {
         UISettings::values.game_dirs = game_dirs;
-        UISettings::values.is_game_list_reload_pending = true;
         game_dirs_changed = false;
     }
     system.ApplySettings();
@@ -916,7 +913,6 @@ void ConfigureDialog::reject() {
 
 void ConfigureDialog::OnLanguageChanged(const QString& locale) {
     emit LanguageChanged(locale);
-    UISettings::values.is_game_list_reload_pending = true;
     ApplyConfiguration();
     reopen_requested = true;
     accept();
@@ -2781,8 +2777,6 @@ void ConfigureDialog::OpenGetStarted(int controls, const QList<PresetCard*>& pre
                                          input_tab->PlayerConnected(0)->isChecked(),
                                      .presets = presets,
                                  });
-    connect(&wizard, &Spotlight::GetStarted::ContentInstalled, this,
-            &ConfigureDialog::ContentInstalled);
     wizard.exec();
     if (wizard.MapButtonsRequested()) {
         settings_page->SetCategory(controls);

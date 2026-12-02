@@ -1201,6 +1201,7 @@ add_library(core STATIC
     launch_timestamp_cache.h
     loader/deconstructed_rom_directory.cpp
     loader/deconstructed_rom_directory.h
+    loader/loose_metadata.h
     loader/kip.cpp
     loader/kip.h
     loader/loader.cpp
