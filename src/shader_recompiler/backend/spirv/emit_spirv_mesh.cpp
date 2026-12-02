@@ -394,6 +394,48 @@ void EmitIsbeWriteMapU32(EmitContext& ctx, const IR::Value& address, Id value) {
     ctx.OpStore(ctx.mesh_primitive_count, value);
 }
 
+void EmitContext::DefineMeshTaskLookup() {
+    const Id u32_type{U32[1]};
+    const Id one{Const(1U)};
+    const Id function_u32{TypePointer(spv::StorageClass::Function, u32_type)};
+    mesh_task_lookup =
+        OpFunction(u32_type, spv::FunctionControlMask::Inline, TypeFunction(u32_type, u32_type));
+    const Id global{OpFunctionParameter(u32_type)};
+    AddLabel();
+    const Id task_var{AddLocalVariable(function_u32, spv::StorageClass::Function)};
+    const Id remaining_var{AddLocalVariable(function_u32, spv::StorageClass::Function)};
+    const Id tasks{OpLoad(u32_type, BufferWord(*this, mesh_task_args_buffer,
+                                             Const(MESH_EMULATION_ARGS_TASKS)))};
+    const Id last_task{OpISub(u32_type, OpUMax(u32_type, tasks, one), one)};
+    OpStore(task_var, u32_zero_value);
+    OpStore(remaining_var, tasks);
+
+    const Id header{OpLabel()};
+    const Id body{OpLabel()};
+    const Id merge{OpLabel()};
+    OpBranch(header);
+    AddLabel(header);
+    const Id remaining{OpLoad(u32_type, remaining_var)};
+    const Id more{OpUGreaterThan(U1, remaining, one)};
+    OpLoopMerge(merge, body, spv::LoopControlMask::MaskNone);
+    OpBranchConditional(more, body, merge);
+
+    // Culled tasks share the next task's offset. Keep the last task whose offset is <= global.
+    AddLabel(body);
+    const Id task{OpLoad(u32_type, task_var)};
+    const Id half{OpShiftRightLogical(u32_type, remaining, one)};
+    const Id room{OpISub(u32_type, last_task, task)};
+    const Id middle{OpIAdd(u32_type, task, OpUMin(u32_type, half, room))};
+    const Id first{OpLoad(u32_type, BufferWord(*this, mesh_task_offsets_buffer, middle))};
+    OpStore(task_var, OpSelect(u32_type, OpULessThanEqual(U1, first, global), middle, task));
+    OpStore(remaining_var, OpISub(u32_type, remaining, half));
+    OpBranch(header);
+
+    AddLabel(merge);
+    OpReturnValue(OpLoad(u32_type, task_var));
+    OpFunctionEnd();
+}
+
 void EmitMeshPrologue(EmitContext& ctx) {
     // No branches here: the entry block's label is a phi predecessor for later blocks.
     const bool as_compute{ctx.runtime_info.mesh_as_compute};
@@ -420,25 +462,8 @@ void EmitMeshPrologue(EmitContext& ctx) {
             // Mesh emulation with a task: find this workgroup's task and its index within the
             // task's mesh workgroups, and copy the task's payload into the input region. Words
             // past the payload are clamped to its last one, so every store writes a real word.
-            // The task is the last one whose first mesh workgroup is not past this one: a
-            // branchless binary search of the offsets (tasks with no mesh workgroups share the
-            // next task's offset and lose to it), unrolled for up to 2^17 tasks.
             const Id global{WorkgroupX(ctx)};
-            const Id tasks{ctx.OpLoad(ctx.U32[1], BufferWord(ctx, ctx.mesh_task_args_buffer,
-                                                             ctx.Const(MESH_EMULATION_ARGS_TASKS)))};
-            const Id last_task{ctx.OpISub(ctx.U32[1], ctx.OpUMax(ctx.U32[1], tasks, ctx.Const(1U)),
-                                          ctx.Const(1U))};
-            Id task{ctx.u32_zero_value};
-            Id remaining{tasks};
-            for (u32 step_index = 0; step_index < 17; ++step_index) {
-                const Id half{ctx.OpShiftRightLogical(ctx.U32[1], remaining, ctx.Const(1U))};
-                const Id middle{ctx.OpUMin(ctx.U32[1], ctx.OpIAdd(ctx.U32[1], task, half), last_task)};
-                const Id first{ctx.OpLoad(ctx.U32[1],
-                                          BufferWord(ctx, ctx.mesh_task_offsets_buffer, middle))};
-                task = ctx.OpSelect(ctx.U32[1], ctx.OpULessThanEqual(ctx.U1, first, global), middle,
-                                    task);
-                remaining = ctx.OpISub(ctx.U32[1], remaining, half);
-            }
+            const Id task{ctx.OpFunctionCall(ctx.U32[1], ctx.mesh_task_lookup, global)};
             const Id first_group{
                 ctx.OpLoad(ctx.U32[1], BufferWord(ctx, ctx.mesh_task_offsets_buffer, task))};
             ctx.OpStore(ctx.mesh_group_index, ctx.OpISub(ctx.U32[1], global, first_group));
