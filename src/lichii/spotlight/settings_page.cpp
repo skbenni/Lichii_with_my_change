@@ -395,7 +395,13 @@ QWidget* NumberField(QAbstractSpinBox* editor) {
     editor->setAlignment(Qt::AlignCenter);
     editor->setFrame(false);
     editor->setFont(Font(13, 600));
-    editor->setStyleSheet(FieldStyle(QString::fromLatin1(editor->metaObject()->className())));
+    // With a style sheet and NoButtons, Qt leaves the line edit 1 px wide unless the buttons
+    // are given a size, so the value was never drawn.
+    const QString type = QString::fromLatin1(editor->metaObject()->className());
+    editor->setStyleSheet(FieldStyle(type) +
+                          QStringLiteral("%1::up-button, %1::down-button { subcontrol-origin: "
+                                         "border; width: 0px; }")
+                              .arg(type));
     editor->setMinimumWidth(56);
     QObject::connect(minus, &QAbstractButton::clicked, editor, &QAbstractSpinBox::stepDown);
     QObject::connect(plus, &QAbstractButton::clicked, editor, &QAbstractSpinBox::stepUp);
@@ -1783,7 +1789,7 @@ QLabel* SettingsPage::PlaceRow(int category, const Slot& slot, const QString& ti
     auto* detail =
         AddRow(rows, slot.title.isEmpty() ? title : slot.title,
                slot.title.isEmpty() ? description : slot.description, {}, {}, control, tooltip);
-    auto* row = detail->parentWidget();
+    auto* row = RowOf(detail);
     row->setProperty("slotOrder", slot.order);
     rows->removeWidget(row);
     int position = 0;
@@ -1958,9 +1964,8 @@ void SettingsPage::BuildPage(int category, Page& page) {
                 control->deleteLater();
                 return;
             }
-            auto* row = PlaceRow(category, *slot, title.isEmpty() ? page.name : title,
-                                 Summary(tooltip), PlainText(tooltip), control)
-                            ->parentWidget();
+            auto* row = RowOf(PlaceRow(category, *slot, title.isEmpty() ? page.name : title,
+                                       Summary(tooltip), PlainText(tooltip), control));
             row->setProperty("sourceVisible", true);
             new VisibilityMirror(sources, source, row, changed);
             return;
@@ -2656,8 +2661,12 @@ QWidget* SettingsPage::Card(const QString& icon, int image_size) {
     return new Surface(Color::FillFaint(), Radius::Card, Color::StrokeSubtle());
 }
 
+QWidget* SettingsPage::RowOf(QLabel* detail) {
+    return qobject_cast<QWidget*>(detail->property("rowWidget").value<QObject*>());
+}
+
 void SettingsPage::NestRow(QLabel* detail) {
-    auto* layout = static_cast<QHBoxLayout*>(detail->parentWidget()->layout());
+    auto* layout = static_cast<QHBoxLayout*>(RowOf(detail)->layout());
     const auto margins = layout->contentsMargins();
     layout->setContentsMargins(46, margins.top(), margins.right(), margins.bottom());
     layout->insertWidget(0, new Elbow, 0, Qt::AlignVCenter);
@@ -2788,8 +2797,14 @@ QLabel* SettingsPage::AddRow(QVBoxLayout* group, const QString& title, const QSt
     detail->setMaximumWidth(420);
     copy->addLayout(title_line);
     copy->addWidget(detail);
-    layout->addLayout(copy, 1);
-    layout->setAlignment(copy, Qt::AlignVCenter);
+    // A widget, not an aligned sub-layout: an aligned layout gets the height its labels need at
+    // their preferred width, which clipped wrapped titles next to wide controls.
+    auto* copy_box = new QWidget;
+    copy_box->setProperty("spotlightTransparent", true);
+    copy_box->setLayout(copy);
+    copy->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(copy_box, 1, Qt::AlignVCenter);
+    detail->setProperty("rowWidget", QVariant::fromValue<QObject*>(row));
     if (control != nullptr) {
         if (control->metaObject() == &QWidget::staticMetaObject) {
             control->setProperty("spotlightTransparent", true);
