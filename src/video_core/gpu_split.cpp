@@ -1483,9 +1483,11 @@ void GpuSplit::RenderLoop() {
     }
     if (payload_e) {
         LOG_INFO(HW_GPU,
-                 "GPU render payload releases on the back: {} written, {} lent for a read "
-                 "download; must be 0: {} posted syncs with payload host syncs left on the back",
-                 payloads.written, payloads.lent, payloads.syncs_left);
+                 "GPU render payload releases on the back: {} written, lent: {} GPURender "
+                 "behind, {} read download; must be 0: {} written ahead of GPURender, {} posted "
+                 "syncs with payload host syncs left on the back",
+                 payloads.written, payloads.behind, payloads.lent, payloads.ahead,
+                 payloads.syncs_left);
     }
     if (query_sync_e) {
         LOG_INFO(HW_GPU,
