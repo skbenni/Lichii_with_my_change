@@ -3649,7 +3649,11 @@ void TextureCache<P>::RefreshContents(Image& image, ImageId image_id) {
         return;
     }
     if (True(image.flags & ImageFlagBits::SparseTiles)) {
-        RefreshSparseTiles(image);
+        if (!RefreshSparseTiles(image)) {
+            image.flags |= ImageFlagBits::CpuModified;
+            image.load_tick = previous_load_tick;
+            image.storage_written_levels = previous_storage_written_levels;
+        }
         return;
     }
     if (True(image.flags & ImageFlagBits::CompactLayers)) {
@@ -3884,21 +3888,26 @@ void TextureCache<P>::MarkRangeWritten(Image& image, DAddr cpu_addr, size_t size
 }
 
 template <class P>
-void TextureCache<P>::RefreshSparseTiles(Image& image) {
+bool TextureCache<P>::RefreshSparseTiles(Image& image) {
     if constexpr (requires { &Image::BindTiles; }) {
         // The ranges written since the last upload, or, for a new image, all of it that can hold
         // data (the tiles the game maps there, or the blocks written).
-        std::vector<std::pair<u64, u64>> ranges = std::move(image.dirty_ranges);
-        image.dirty_ranges.clear();
+        std::vector<std::pair<u64, u64>> discovered_ranges;
+        std::span<const std::pair<u64, u64>> ranges = image.dirty_ranges;
         if (ranges.empty()) {
-            ranges = Tegra::Nx2SparseDataRanges(image.gpu_addr, image.guest_size_bytes);
+            discovered_ranges = Tegra::Nx2SparseDataRanges(image.gpu_addr, image.guest_size_bytes);
+            ranges = discovered_ranges;
         }
         const std::vector<LevelRect> rects =
             SparseTileRects(image.info, ranges, image.SparseTileWidth(), image.SparseTileHeight(),
                             image.SparseTailLevel());
-        if (rects.empty() || !BindSparseTiles(image, rects)) {
+        const bool bound = rects.empty() || BindSparseTiles(image, rects);
+        if (bound) {
+            image.dirty_ranges.clear();
+        }
+        if (rects.empty() || !bound) {
             runtime.TransitionImageLayout(image);
-            return;
+            return bound;
         }
         const size_t bytes = UnswizzledRectsBytes(image.info, rects);
         auto staging = runtime.UploadStagingBuffer(bytes);
@@ -3909,6 +3918,7 @@ void TextureCache<P>::RefreshSparseTiles(Image& image) {
         ++images_uploaded;
         uploaded_bytes += bytes;
     }
+    return true;
 }
 
 template <class P>
