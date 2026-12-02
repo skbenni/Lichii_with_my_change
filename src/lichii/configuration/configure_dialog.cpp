@@ -2035,9 +2035,8 @@ void ConfigureDialog::BuildGeneral(int general, int library, int controls) {
             if (locale.isEmpty()) {
                 return tr("System");
             }
-            const QLocale parsed(locale);
-            return parsed.language() == QLocale::C ? combo.itemText(index)
-                                                   : QLocale::languageToString(parsed.language());
+            // The list's own labels: each language by its own name (ConfigureUi's LanguageName).
+            return combo.itemText(index);
         });
     language_combo->setMinimumWidth(170);
     SettingsPage::AddRow(look_rows, tr("Launcher language"),
