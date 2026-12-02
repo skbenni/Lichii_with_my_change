@@ -14,6 +14,7 @@
 #include "common/cpu_features.h"
 #include "common/cpu_features.h"
 #include "common/logging.h"
+#include "common/nextendo.h"
 #include "common/thread_cpu_clock.h"
 
 #ifdef _WIN32
@@ -334,7 +335,7 @@ void CoreTiming::UnscheduleEvent(const std::shared_ptr<EventType>& event_type,
 }
 
 static u64 GetNextTickCount(u64 next_ticks) {
-    if (Settings::values.use_custom_cpu_ticks.GetValue() && !Settings::OnlineSpeedLocked()) {
+    if (Settings::values.use_custom_cpu_ticks.GetValue() && !Common::Nextendo::GameOnlineEnabled()) {
         return Settings::values.cpu_ticks.GetValue();
     }
     return next_ticks;

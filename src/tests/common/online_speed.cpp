@@ -7,7 +7,7 @@
 #include "common/scope_exit.h"
 #include "common/settings.h"
 
-TEST_CASE("Nextendo online play fixes game speed for the whole launch", "[common][nextendo]") {
+TEST_CASE("Nextendo game connections hold and release the speed lock", "[common][nextendo]") {
     auto& config = Settings::values;
     const auto old_nextendo = config.nextendo_enabled.GetValue();
     const auto old_mode = config.current_speed_mode.GetValue();
@@ -40,10 +40,26 @@ TEST_CASE("Nextendo online play fixes game speed for the whole launch", "[common
     config.sync_core_speed.SetValue(true);
     config.frame_pacing_mode.SetValue(Settings::FramePacingMode::Target_30);
 
-    CHECK_FALSE(Settings::OnlineSpeedLocked());
+    using Connection = Common::Nextendo::GameConnection;
+    using Common::Nextendo::GameSpeedLocked;
+    const auto start = Connection::Clock::now() - 2 * Connection::Grace;
+    std::optional<Connection> stale;
     {
         const Common::Nextendo::GameOnlinePlay online;
+        Connection server;
+        Connection peer;
+        stale.emplace();
+
         CHECK(Common::Nextendo::OnlinePlayActive());
+        CHECK_FALSE(Settings::OnlineSpeedLocked());
+        CHECK_FALSE(Settings::SpeedLimitEnabled());
+        CHECK(Settings::SpeedLimit() == 175);
+        CHECK(Settings::HostFramePacingMode() == Settings::FramePacingMode::Target_30);
+        peer.Datagram(false, true, start);
+        CHECK_FALSE(GameSpeedLocked(start));
+
+        server.Connect(start);
+        CHECK(GameSpeedLocked(start + 10 * Connection::Grace));
         CHECK(Settings::OnlineSpeedLocked());
         CHECK(Settings::SpeedLimitEnabled());
         CHECK(Settings::SpeedLimit() == 100);
@@ -65,6 +81,28 @@ TEST_CASE("Nextendo online play fixes game speed for the whole launch", "[common
         config.current_speed_mode = Settings::SpeedMode::Turbo;
         CHECK(Settings::SpeedLimit() == 100);
         config.current_speed_mode = Settings::SpeedMode::Standard;
+
+        server.Disconnect(start);
+        CHECK(GameSpeedLocked(start + Connection::Grace / 2));
+        CHECK_FALSE(GameSpeedLocked(start + Connection::Grace));
+        CHECK_FALSE(Settings::OnlineSpeedLocked());
+        CHECK_FALSE(Settings::SpeedLimitEnabled());
+        CHECK(Settings::SpeedLimit() == 175);
+        CHECK(Settings::HostFramePacingMode() == Settings::FramePacingMode::Target_30);
+
+        server.Connect(start + Connection::Grace);
+        CHECK(Settings::SpeedLimit() == 100);
+        server.Connect(start + Connection::Grace);
+        peer.Datagram(false, false, start + Connection::Grace);
+        peer.Datagram(false, true, start + Connection::Grace);
+        server.Disconnect(start + Connection::Grace);
+        CHECK_FALSE(GameSpeedLocked(start + 2 * Connection::Grace));
+        peer.Datagram(false, true, start + 2 * Connection::Grace);
+        CHECK(GameSpeedLocked(start + 2 * Connection::Grace));
+        peer.Datagram(false, true, start + 3 * Connection::Grace);
+        CHECK_FALSE(GameSpeedLocked(start + 3 * Connection::Grace));
+        peer.Datagram(false, false, start + 3 * Connection::Grace);
+        CHECK(GameSpeedLocked(start + 3 * Connection::Grace));
     }
 
     CHECK_FALSE(Common::Nextendo::OnlinePlayActive());
@@ -82,4 +120,10 @@ TEST_CASE("Nextendo online play fixes game speed for the whole launch", "[common
         CHECK(Settings::SpeedLimit() == 175);
     }
     CHECK(Common::Nextendo::OnlinePlayActive());
+    {
+        const Common::Nextendo::GameOnlinePlay next_launch;
+        stale->Connect();
+        stale->Datagram(true, true);
+        CHECK_FALSE(Settings::OnlineSpeedLocked());
+    }
 }

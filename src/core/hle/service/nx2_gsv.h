@@ -1973,8 +1973,8 @@ inline void Nx2RelayoutDecoderImage(Core::System& system, u64 address,
 // guess); everything else is auto-stubbed through the nx2: prefix.
 /// Rate of the nx2:vi2 vsync event the game starts frames on: Settings frame_rate_limit, or
 /// EDEN_NX2_VSYNC_HZ=<rate> for experiments.
-inline u32 Nx2VsyncRateHz() {
-    if (Settings::OnlineSpeedLocked()) {
+inline u32 Nx2VsyncRateHz(bool online_locked) {
+    if (online_locked) {
         return Settings::OnlineFrameRate;
     }
     static const long long forced = [] {
@@ -2357,6 +2357,7 @@ private:
     // present faster than that. Every slot is reported free here: hold each present until the
     // next vblank instead (title 4 ran at up to 160 fps, its timing and audio with it).
     Nx2PresentPacer m_present_pacer;
+    bool m_present_online_locked{};
     bool m_unpaced_cap_logged{};
     u32 m_swap_word{};
 
@@ -2644,6 +2645,10 @@ private:
             swap_interval = 1;
         }
         const bool online_locked = Settings::OnlineSpeedLocked();
+        if (m_present_online_locked != online_locked) {
+            m_present_online_locked = online_locked;
+            m_present_pacer = {};
+        }
         if (forced_interval != 0 && !online_locked) {
             swap_interval = forced_interval;
         }
@@ -2669,7 +2674,7 @@ private:
         // With a frame rate limit other than 60 Hz the vsync event already paces the game; holding
         // its swap interval here as well kept it at 60 fps (interval 2 of a 120 Hz event). Only an
         // explicit FPS limit still applies then.
-        const bool timer_paced = Nx2VsyncRateHz() != 60;
+        const bool timer_paced = Nx2VsyncRateHz(online_locked) != 60;
         const bool limit_enabled = !timer_paced && Settings::SpeedLimitEnabled();
         const u32 speed = limit_enabled ? Settings::SpeedLimit() : 0;
         const bool speed_limited = speed != 0;
@@ -3348,18 +3353,23 @@ private:
     void StartVsyncTimer() {
         if (!m_vsync_timer) {
             // The game starts frames on this event, so its rate is the frame rate limit.
-            const u32 vsync_hz = Nx2VsyncRateHz();
+            const u32 vsync_hz = Nx2VsyncRateHz(Settings::OnlineSpeedLocked());
             const std::chrono::nanoseconds VblankInterval{1'000'000'000LL / vsync_hz};
             LOG_INFO(Service, "nx2:vi2 vsync rate: {} Hz", vsync_hz);
             m_vsync_timer = Core::Timing::CreateEvent(
                 "nx2:vi2 vsync",
-                [vsync_state = m_vsync, &kernel = system.Kernel(), VblankInterval](
+                [vsync_state = m_vsync, &kernel = system.Kernel(), previous_interval = VblankInterval](
                     s64 scheduled,
-                    std::chrono::nanoseconds late) -> std::optional<std::chrono::nanoseconds> {
+                    std::chrono::nanoseconds late) mutable -> std::optional<std::chrono::nanoseconds> {
+                    const std::chrono::nanoseconds interval{
+                        1'000'000'000LL / Nx2VsyncRateHz(Settings::OnlineSpeedLocked())};
+                    if (interval != std::exchange(previous_interval, interval)) {
+                        return interval + late;
+                    }
                     // While the display starts frames (HostVsync), this timer only steps in when
                     // it stops doing so. HostVsync decides and signals under its own lock, which
                     // it takes before this session's, as StartFrame does.
-                    VideoCore::HostVsync::TimerTick(vsync_state.get(), VblankInterval, [&] {
+                    VideoCore::HostVsync::TimerTick(vsync_state.get(), interval, [&] {
                         std::scoped_lock lk{vsync_state->mutex};
                         for (auto* vsync : vsync_state->events) {
                             vsync->Signal(kernel);
@@ -3370,7 +3380,7 @@ private:
                         const s64 observed = scheduled + late.count();
                         ++vsync_state->trace_callbacks;
                         vsync_state->trace_late_callbacks +=
-                            VblankInterval.count() > 0 && late >= VblankInterval;
+                            late >= interval;
                         vsync_state->trace_max_late =
                             (std::max)(vsync_state->trace_max_late, late.count());
                         if (vsync_state->trace_last_callback) {
@@ -3386,7 +3396,7 @@ private:
                                      "observed_global_ns={} guest_ticks={}",
                                      vsync_state->trace_present.load(std::memory_order_relaxed),
                                      vsync_state->trace_callbacks, vsync_state->events.size(),
-                                     VblankInterval.count(), vsync_state->trace_late_callbacks,
+                                     interval.count(), vsync_state->trace_late_callbacks,
                                      vsync_state->trace_max_late,
                                      vsync_state->trace_min_gap.value_or(-1), observed,
                                      kernel.System().CoreTiming().GetClockTicks());
@@ -3396,7 +3406,7 @@ private:
                             vsync_state->trace_min_gap.reset();
                         }
                     }
-                    return std::nullopt;
+                    return interval;
                 });
             system.CoreTiming().ScheduleLoopingEvent(VblankInterval, VblankInterval, m_vsync_timer);
             // The host's display can start this session's frames (PresentInterval says when):

@@ -70,6 +70,7 @@
 #include "core/hle/service/psc/time/system_clock.h"
 #include "core/hle/service/psc/time/time_zone_service.h"
 #include "core/hle/service/service.h"
+#include "core/hle/service/sockets/nextendo_redirect.h"
 #include "core/hle/service/services.h"
 #include "core/hle/service/set/system_settings_server.h"
 #include "core/hle/service/sm/sm.h"
@@ -508,7 +509,7 @@ struct System::Impl {
         }();
         const u64 native_cntfrq =
             switch2_program ? Common::WallClock::Switch2CNTFRQ : Common::WallClock::CNTFRQ;
-        const u64 cntfrq = forced_cntfrq != 0 && !Settings::OnlineSpeedLocked()
+        const u64 cntfrq = forced_cntfrq != 0 && !Common::Nextendo::GameOnlineEnabled()
                               ? forced_cntfrq
                               : native_cntfrq;
         Common::g_wall_clock.SetGuestCNTFRQ(cntfrq);
@@ -917,15 +918,13 @@ SystemResultStatus System::InitializeForGpuReplay(Frontend::EmuWindow& emu_windo
 SystemResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::string& filepath,
                                 Service::AM::FrontendAppletParameters& params) {
     impl->game_online_play.emplace();
+    Service::Sockets::Nextendo::ClearRememberedHosts();
     const auto result = impl->Load(*this, emu_window, filepath, params);
     if (result != SystemResultStatus::Success) {
         impl->game_online_play.reset();
         return result;
     }
     Network::LogSelectedNetworkInterface();
-    if (Settings::OnlineSpeedLocked()) {
-        LOG_INFO(Core, "Speed locked to 100% for online play");
-    }
     return result;
 }
 

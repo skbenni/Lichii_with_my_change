@@ -567,11 +567,11 @@ void ToggleSlowMode() {
 }
 
 CpuClock GuestCpuClock() {
-    return OnlineSpeedLocked() ? CpuClock::Normal : values.cpu_clock.GetValue();
+    return Common::Nextendo::GameOnlineEnabled() ? CpuClock::Normal : values.cpu_clock.GetValue();
 }
 
 bool SyncCoreSpeedEnabled() {
-    return !OnlineSpeedLocked() && values.sync_core_speed.GetValue();
+    return !Common::Nextendo::GameOnlineEnabled() && values.sync_core_speed.GetValue();
 }
 
 FramePacingMode HostFramePacingMode() {

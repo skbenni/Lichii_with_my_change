@@ -1324,15 +1324,7 @@ void MainWindow::InitializeWidgets() {
             render_window->show();
             render_window->setFocus();
             OnToggleStatusBar();
-            if (std::exchange(online_speed_notice_pending, false)) {
-                const auto message = tr("Speed locked to 100% for online play");
-                if (statusBar()->isVisible() && ui->action_Show_Status_Bar->isChecked()) {
-                    statusBar()->showMessage(message, 5000);
-                } else if (!RunningUnderGamescope()) {
-                    QToolTip::showText(render_window->mapToGlobal(QPoint{16, 16}), message,
-                                       render_window, {}, 5000);
-                }
-            }
+            UpdateOnlineSpeedLock();
         }
     });
 
@@ -3102,7 +3094,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     frame_gen_fps = 0.0;
     frame_gen_fps_timer.invalidate();
     refresh_action->setDisabled(true);
-    online_speed_notice_pending = Settings::OnlineSpeedLocked();
+    online_speed_was_locked = false;
     SetFPSSuffix();
 
     if (UISettings::values.hide_mouse || Settings::values.mouse_panning) {
@@ -7047,6 +7039,7 @@ void MainWindow::UpdateStatusBar() {
         return;
     }
 
+    UpdateOnlineSpeedLock();
     tas_action->setText(Settings::values.tas_enable.GetValue() ? GetTasStateDescription()
                                                                : QString{});
 
@@ -7548,6 +7541,25 @@ void MainWindow::SetFirmwareVersion() {
 
     firmware_action->setText(tr("Firmware: %1").arg(QString::fromStdString(display_version)));
     firmware_action->setToolTip(QString::fromStdString(display_title));
+}
+
+void MainWindow::UpdateOnlineSpeedLock() {
+    const bool locked = Settings::OnlineSpeedLocked();
+    if (locked == online_speed_was_locked || loading_screen->isVisible()) {
+        return;
+    }
+    online_speed_was_locked = locked;
+    UpdateMenuState();
+    SetFPSSuffix();
+    if (locked) {
+        const auto message = tr("Speed locked to 100% for online play");
+        if (statusBar()->isVisible() && ui->action_Show_Status_Bar->isChecked()) {
+            statusBar()->showMessage(message, 5000);
+        } else if (!RunningUnderGamescope()) {
+            QToolTip::showText(render_window->mapToGlobal(QPoint{16, 16}), message,
+                               render_window, {}, 5000);
+        }
+    }
 }
 
 void MainWindow::SetFPSSuffix() {

@@ -1004,7 +1004,7 @@ void ConfigureDialog::BuildSettings() {
                  {"airplane_mode", tr("Airplane mode"), tr("Games see no network at all"),
                   QStringLiteral("airplane"), Tints::Blue()},
                  {"nextendo_enabled", tr("Play online through Nextendo"),
-                  tr("Uses normal game speed. Stop the game to change this setting."),
+                  tr("Locks game speed during online play. Stop the game to change this setting."),
                   QStringLiteral("globe"),
                   Color::Accent()},
              }) {
