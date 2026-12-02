@@ -41,6 +41,7 @@
 #include "common/settings.h"
 #include "lichii/configuration/configuration_shared.h"
 #include "lichii/configuration/shared_widget.h"
+#include "lichii/spotlight/dither.h"
 #include "lichii/spotlight/settings_page.h"
 #include "lichii/spotlight/theme.h"
 #include "lichii/spotlight/top_bar.h"
@@ -100,11 +101,18 @@ class SettingsBackdrop final : public QWidget {
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
-        QLinearGradient fill(0, 0, width() * 0.3, height());
-        fill.setColorAt(0, Color::SettingsTop());
-        fill.setColorAt(1, Color::SettingsBottom());
-        painter.fillRect(rect(), fill);
+        const QColor top = Color::SettingsTop();
+        const QColor bottom = Color::SettingsBottom();
+        backdrop.Draw(painter, {top, bottom}, [&](QPainter& image) {
+            QLinearGradient fill(0, 0, width() * 0.3, height());
+            fill.setColorAt(0, top);
+            fill.setColorAt(1, bottom);
+            image.fillRect(rect(), fill);
+        });
     }
+
+private:
+    DitheredBackdrop backdrop{this};
 };
 
 class IconTile final : public QWidget {

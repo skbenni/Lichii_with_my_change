@@ -782,15 +782,19 @@ bool GetStarted::StepDone(int step) const {
 
 void GetStarted::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    QLinearGradient backdrop(SidebarWidth, 0, SidebarWidth + (width() - SidebarWidth) * 0.3,
+    const QList<QColor> colors{Color::SettingsTop(), Color::SettingsBottom(),
+                               Color::SettingsSidebar(), Color::SettingsSidebarBottom()};
+    backdrop.Draw(painter, colors, [&](QPainter& image) {
+        QLinearGradient fill(SidebarWidth, 0, SidebarWidth + (width() - SidebarWidth) * 0.3,
                              height());
-    backdrop.setColorAt(0, Color::SettingsTop());
-    backdrop.setColorAt(1, Color::SettingsBottom());
-    painter.fillRect(rect(), backdrop);
-    QLinearGradient sidebar(0, 0, 0, height());
-    sidebar.setColorAt(0, Color::SettingsSidebar());
-    sidebar.setColorAt(0.55, Color::SettingsSidebarBottom());
-    painter.fillRect(QRect(0, 0, SidebarWidth, height()), sidebar);
+        fill.setColorAt(0, colors[0]);
+        fill.setColorAt(1, colors[1]);
+        image.fillRect(rect(), fill);
+        QLinearGradient sidebar(0, 0, 0, height());
+        sidebar.setColorAt(0, colors[2]);
+        sidebar.setColorAt(0.55, colors[3]);
+        image.fillRect(QRect(0, 0, SidebarWidth, height()), sidebar);
+    });
     painter.setPen(Color::Divider());
     painter.drawLine(SidebarWidth - 1, 0, SidebarWidth - 1, height());
 }
