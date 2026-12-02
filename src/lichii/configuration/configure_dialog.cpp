@@ -15,6 +15,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QContextMenuEvent>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QFontMetrics>
@@ -353,6 +354,8 @@ private:
 };
 
 class ProfileCard final : public QAbstractButton {
+    Q_DECLARE_TR_FUNCTIONS(ProfileCard)
+
 public:
     ProfileCard(const QString& name, const QPixmap& avatar_, bool current_, QColor tint_)
         : avatar{avatar_}, tint{tint_}, current{current_} {
@@ -538,6 +541,8 @@ QPixmap AvatarDot(const QColor& tint, qreal ratio) {
 }
 
 class FriendsDialog final : public Spotlight::Dialog {
+    Q_DECLARE_TR_FUNCTIONS(FriendsDialog)
+
 public:
     FriendsDialog(ConfigureNetwork* network_, QWidget* parent)
         : Spotlight::Dialog(parent), network{network_} {
