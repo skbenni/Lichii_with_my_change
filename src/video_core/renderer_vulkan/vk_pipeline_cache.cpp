@@ -622,6 +622,11 @@ PipelineCache::PipelineCache(Tegra::MaxwellDeviceMemoryManager& device_memory_,
     if (driver_id == VK_DRIVER_ID_MESA_TURNIP) {
         supported_subgroup_stages &= ~(1u << static_cast<u32>(Shader::Stage::Geometry));
     }
+    const bool formatless_reads{device.IsFormatlessImageLoadSupported()};
+    if (!formatless_reads) {
+        LOG_INFO(Render_Vulkan, "No formatless storage image reads: typeless reads declare the "
+                                "format of the image bound at translation");
+    }
     profile = Shader::Profile{
         .supported_spirv = device.SupportedSpirvVersion(),
         .unified_descriptor_binding = true,
@@ -678,7 +683,7 @@ PipelineCache::PipelineCache(Tegra::MaxwellDeviceMemoryManager& device_memory_,
         .support_viewport_index_layer_non_geometry =
             device.IsExtShaderViewportIndexLayerSupported(),
         .support_viewport_mask = device.IsNvViewportArray2Supported(),
-        .support_typeless_image_loads = device.IsFormatlessImageLoadSupported(),
+        .support_typeless_image_loads = formatless_reads,
         .support_demote_to_helper_invocation =
             device.IsExtShaderDemoteToHelperInvocationSupported(),
         .support_int64_atomics = device.IsExtShaderAtomicInt64Supported(),
@@ -802,6 +807,8 @@ PipelineCache::PipelineCache(Tegra::MaxwellDeviceMemoryManager& device_memory_,
         // The arrays are indexed per invocation, which needs nonuniform indexing to be defined.
         .support_handle_table_arrays = device.IsSampledImageArrayNonUniformIndexingSupported(),
         .needs_lrz_disable = driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY,
+        .needs_typeless_read_formats = !formatless_reads,
+        .support_storage_image_extended_formats = device.IsStorageImageExtendedFormatsSupported(),
     };
     // MoltenVK allows 16 samplers a stage, but more in sets from update-after-bind pools, which
     // it puts in Metal argument buffers. Layouts over the core limits take such a pool

@@ -66,6 +66,7 @@ struct ImageDefinition {
     Id pointer_type;
     u32 count;
     bool is_integer;
+    bool has_read_format{};
 };
 
 struct UniformDefinitions {

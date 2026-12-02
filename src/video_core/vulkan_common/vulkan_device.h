@@ -657,9 +657,11 @@ FN_MAX_LIMIT_LIST
         return extensions.buffer_device_address;
     }
 
-    /// Returns true if formatless image load is supported.
+    /// Returns true if formatless image load is supported. EDEN_NX2_NO_FORMATLESS_READS=1 turns it
+    /// off, so the path of devices without it (Kepler) runs anywhere, lavapipe included.
     bool IsFormatlessImageLoadSupported() const {
-        return features.features.shaderStorageImageReadWithoutFormat;
+        static const bool disabled{std::getenv("EDEN_NX2_NO_FORMATLESS_READS") != nullptr};
+        return features.features.shaderStorageImageReadWithoutFormat && !disabled;
     }
 
     /// Returns true if storage images of the extended formats (e.g. R16F, RG16F, R8) are supported.
