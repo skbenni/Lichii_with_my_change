@@ -39,6 +39,7 @@
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 #include "common/settings.h"
 #include "common/settings_enums.h"
@@ -831,6 +832,9 @@ ConfigureDialog::~ConfigureDialog() = default;
 void ConfigureDialog::ApplyConfiguration() {
     general_tab->ApplyConfiguration();
     ui_tab->ApplyConfiguration();
+    if (background_tone != nullptr) {
+        UISettings::values.background_tone = Spotlight::BackgroundTone();
+    }
     if (auto* tab = system_tab.Built()) {
         tab->ApplyConfiguration();
     }
@@ -1970,6 +1974,49 @@ void ConfigureDialog::BuildGeneral(int general, int library, int controls) {
             });
     SettingsPage::AddRow(look_rows, tr("Look"), tr("Choose the launcher appearance"),
                          QStringLiteral("palette"), Color::Accent(), look);
+
+    // The slider shows brightness, so Light runs it the other way round from the stored tone.
+    const int tone_sign = Spotlight::IsLight() ? -1 : 1;
+    background_tone = new QSlider(Qt::Horizontal, this);
+    background_tone->hide();
+    background_tone->setRange(std::min(Spotlight::MinBackgroundTone * tone_sign,
+                                       Spotlight::MaxBackgroundTone * tone_sign),
+                              std::max(Spotlight::MinBackgroundTone * tone_sign,
+                                       Spotlight::MaxBackgroundTone * tone_sign));
+    background_tone->setSingleStep(5);
+    background_tone->setPageStep(25);
+    background_tone->setValue(UISettings::values.background_tone.GetValue() * tone_sign);
+    auto* tone_value = SettingsPage::Text({}, 13, 600);
+    tone_value->setMinimumWidth(52);
+    tone_value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    const auto show_tone = [tone_value](int value) {
+        tone_value->setText(value == 0  ? tr("Default")
+                            : value > 0 ? QStringLiteral("+%1").arg(value)
+                                        : QStringLiteral("\u2212%1").arg(-value));
+    };
+    show_tone(background_tone->value());
+    auto* preview = new QTimer(background_tone);
+    preview->setSingleShot(true);
+    preview->setInterval(50);
+    connect(preview, &QTimer::timeout, this, &ConfigureDialog::BackgroundTonePreviewed);
+    connect(background_tone, &QSlider::valueChanged, this,
+            [show_tone, preview, tone_sign](int value) {
+                show_tone(value);
+                Spotlight::SetBackgroundTone(value * tone_sign);
+                if (!preview->isActive()) {
+                    preview->start();
+                }
+            });
+    auto* tone_control = new QWidget;
+    tone_control->setProperty("spotlightTransparent", true);
+    auto* tone_layout = new QHBoxLayout(tone_control);
+    tone_layout->setContentsMargins(0, 0, 0, 0);
+    tone_layout->setSpacing(6);
+    tone_layout->addWidget(SettingsPage::BindSlider(background_tone));
+    tone_layout->addWidget(tone_value);
+    SettingsPage::AddRow(look_rows, tr("Background brightness"),
+                         tr("Lift the dark look towards grey, or soften the light look's white"),
+                         QStringLiteral("sun"), Tints::Gold(), tone_control);
     auto* language = view->findChild<QComboBox*>(QStringLiteral("language_combobox"));
     auto* language_combo =
         SettingsPage::BindCombo(language, {}, [](const QComboBox& combo, int index) {

@@ -75,18 +75,23 @@ public:
         : fill{fill_}, border{border_}, radius{radius_} {
         setProperty("spotlightTransparent", true);
     }
+    /// Follows the background brightness, which can change while the surface is shown.
+    Surface(Color::Source source_, int radius_) : Surface(source_(), radius_) {
+        source = source_;
+    }
 
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setBrush(fill);
+        painter.setBrush(source ? source() : fill);
         painter.setPen(border.alpha() == 0 ? QPen(Qt::NoPen) : QPen(border));
         painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
     }
 
 private:
     QColor fill;
+    Color::Source source = nullptr;
     QColor border;
     int radius;
 };
@@ -1300,7 +1305,7 @@ SettingsPage::SettingsPage(QWidget* parent, bool per_game) : QWidget(parent) {
     shell->setContentsMargins(0, 0, 0, 0);
     shell->setSpacing(0);
 
-    navigation = new Surface(Color::SettingsSidebar(), 0);
+    navigation = new Surface(Color::SettingsSidebar, 0);
     navigation->setFixedWidth(264);
     sidebar = new QVBoxLayout(navigation);
     sidebar->setContentsMargins(14, 18, 14, 18);

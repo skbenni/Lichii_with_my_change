@@ -16,6 +16,7 @@
 #include <QWindow>
 
 #ifdef Q_OS_WIN
+#include <QOperatingSystemVersion>
 #include <QtMath>
 #include <qt_windows.h>
 #include <shellapi.h>
@@ -404,6 +405,27 @@ void WindowsWindowFrame::SetHoveredMaximize(WindowButton* button) {
 FrameEdges::FrameEdges(QWidget* parent) : QWidget(parent) {
     setAttribute(Qt::WA_NoSystemBackground);
     setMouseTracking(true);
+}
+
+void FrameEdges::paintEvent(QPaintEvent*) {
+    const QWidget* frame = window();
+    if (!frame->windowFlags().testFlag(Qt::FramelessWindowHint) ||
+        (frame->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen))) {
+        return;
+    }
+#ifdef Q_OS_WIN
+    // DWM draws the border of the rounded windows ApplyDarkToTopLevel asks for.
+    if (QOperatingSystemVersion::current() >=
+        QOperatingSystemVersion(QOperatingSystemVersion::Windows, 10, 0, 22000)) {
+        return;
+    }
+#endif
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(Color::WindowOutline(), 1));
+    painter.setBrush(Qt::NoBrush);
+    const qreal radius = frame->mask().isEmpty() ? 0 : Radius::Tile - 0.5;
+    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 }
 
 void FrameEdges::resizeEvent(QResizeEvent*) {

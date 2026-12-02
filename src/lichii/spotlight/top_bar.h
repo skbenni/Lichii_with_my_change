@@ -61,11 +61,13 @@ inline bool QtFramelessMainWindow() {
 }
 
 /// Resize handles along the edges of a frameless window, masked to leave the inside clickable.
+/// They also draw the window's 1 px outline, which Windows 11 draws itself.
 class FrameEdges final : public QWidget {
 public:
     explicit FrameEdges(QWidget* parent);
 
 protected:
+    void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
