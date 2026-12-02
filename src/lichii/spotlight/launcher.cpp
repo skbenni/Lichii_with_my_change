@@ -104,7 +104,7 @@ Launcher::Launcher(QMainWindow* window, GameList* games_, GameListPlaceholder* p
             temporary_menu = false;
             UpdateChrome();
         });
-        if (QtFramelessMainWindow()) {
+        if (ClientFrame()) {
             edges = new FrameEdges(owner);
         }
         qApp->installEventFilter(this);

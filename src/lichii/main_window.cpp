@@ -285,7 +285,7 @@ static FileSys::VirtualFile VfsDirectoryCreateFileWrapper(const FileSys::Virtual
 #pragma comment(lib, "Dwmapi.lib")
 #endif
 
-static constexpr char BorderlessFullscreenProperty[] = "lichiiBorderlessFullscreen";
+using Spotlight::BorderlessFullscreenProperty;
 
 static inline void ApplyWindowsTitleBarDarkMode(HWND hwnd, bool enabled) {
     BOOL val = enabled ? TRUE : FALSE;
@@ -309,8 +309,16 @@ static inline void ApplyDarkToTopLevel(QWidget* w, bool on) {
         return;
 
     const bool translucent = w->testAttribute(Qt::WA_TranslucentBackground);
-    const bool no_frame = translucent || w->isFullScreen() || w->isMaximized() ||
-                          w->property(BorderlessFullscreenProperty).toBool();
+    const bool borderless = w->property(BorderlessFullscreenProperty).toBool();
+    const bool no_frame = translucent || w->isFullScreen() || w->isMaximized() || borderless;
+    // Windows 10 ignores the corner preference; the windows that draw their own frame get the
+    // corners of Windows 11 another way.
+    const bool own_frame = w->windowFlags().testFlag(Qt::FramelessWindowHint) ||
+                           (qobject_cast<MainWindow*>(w) && Spotlight::ClientFrame());
+    const auto type = w->windowType();
+    if (!translucent && !borderless && own_frame && (type == Qt::Window || type == Qt::Dialog)) {
+        Spotlight::RoundWindowCorners(w);
+    }
     // DWMWA_WINDOW_CORNER_PREFERENCE: DWMWCP_DONOTROUND or DWMWCP_ROUND.
     const int corners = no_frame ? 1 : 2;
     DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners));
