@@ -1013,6 +1013,15 @@ void ConfigureDialog::BuildSettings() {
                                      SettingsPage::BindToggle(source));
             }
         }
+        if (auto* adapter =
+                network_tab->findChild<QComboBox*>(QStringLiteral("network_interface"))) {
+            auto* detail = SettingsPage::AddRow(
+                connection, tr("Network adapter"), network_tab->NetworkInterfaceNote(),
+                QStringLiteral("link"), Tints::Gold(), SettingsPage::BindCombo(adapter),
+                tr("Stop the game to change the adapter."));
+            connect(adapter, &QComboBox::activated, detail,
+                    [this, detail] { detail->setText(network_tab->NetworkInterfaceNote()); });
+        }
         auto* profile = network_tab->findChild<QComboBox*>(QStringLiteral("nextendo_profile"));
         auto* sign_in = network_tab->findChild<QPushButton*>(QStringLiteral("nextendo_sign_in"));
         auto* sign_out = network_tab->findChild<QPushButton*>(QStringLiteral("nextendo_sign_out"));
@@ -1064,9 +1073,9 @@ void ConfigureDialog::BuildSettings() {
         connect(network_tab.get(), &ConfigureNetwork::NextendoChanged, state, refresh);
         settings_page->AddBlock(
             multiplayer,
-            SettingsPage::Note(tr("Network adapter, custom servers, lobby token and the Mod Store "
-                                  "address are under Advanced.")),
-            tr("Network adapter"));
+            SettingsPage::Note(
+                tr("Custom servers, lobby token and the Mod Store address are under Advanced.")),
+            tr("Custom servers"));
     });
 
     for (QWidget* page : std::initializer_list<QWidget*>{general_tab.get(), ui_tab.get(),
@@ -1100,7 +1109,8 @@ void ConfigureDialog::BuildSettings() {
                            "section says when to touch it.")},
              {audio, tr("Set the host audio backend and the sound mode games see.")},
              {system_page, tr("Advanced: CPU, speed, console identity, storage and applets.")},
-             {multiplayer, tr("Advanced: network adapter, custom servers and the public lobby.")},
+             {multiplayer,
+              tr("Advanced: Nextendo profile sync, custom servers and the public lobby.")},
          }) {
         settings_page->SetAdvancedSubtitle(category, text);
     }
@@ -1497,11 +1507,10 @@ void ConfigureDialog::BuildSettings() {
     settings_page->SetAdvancedSections(
         multiplayer,
         {
-            AdvancedSection{tr("Network"),
-                            tr("Adapter changes are unavailable while a game runs"),
+            AdvancedSection{tr("Nextendo"),
+                            {},
                             0,
-                            {QStringLiteral("network_interface|%1").arg(tr("Network interface")),
-                             QStringLiteral("nextendo_sync_profile|%1|%2")
+                            {QStringLiteral("nextendo_sync_profile|%1|%2")
                                  .arg(tr("Sync Nextendo name and picture to the profile"),
                                       tr("Requires an enabled, signed-in account"))}},
             AdvancedSection{tr("Public lobby"),
@@ -1525,11 +1534,12 @@ void ConfigureDialog::BuildSettings() {
                              QStringLiteral(">redirect_loopback_only|%1")
                                  .arg(tr("Block all other network access"))}},
         },
-        {QStringLiteral("nextendo_client_id"), QStringLiteral("nextendo_sign_in"),
-         QStringLiteral("nextendo_sign_out"), QStringLiteral("nextendo_profile"),
-         QStringLiteral("nextendo_friend_list"), QStringLiteral("nextendo_accept"),
-         QStringLiteral("nextendo_decline"), QStringLiteral("nextendo_remove"),
-         QStringLiteral("nextendo_add_code"), QStringLiteral("nextendo_add")});
+        {QStringLiteral("network_interface"), QStringLiteral("nextendo_client_id"),
+         QStringLiteral("nextendo_sign_in"), QStringLiteral("nextendo_sign_out"),
+         QStringLiteral("nextendo_profile"), QStringLiteral("nextendo_friend_list"),
+         QStringLiteral("nextendo_accept"), QStringLiteral("nextendo_decline"),
+         QStringLiteral("nextendo_remove"), QStringLiteral("nextendo_add_code"),
+         QStringLiteral("nextendo_add")});
     for (const char* name : {"edit_token", "button_generate", "edit_mod_store_api_url"}) {
         if (auto* widget = web_tab->findChild<QWidget*>(QLatin1String(name))) {
             widget->setProperty("spotlightBound", true);
