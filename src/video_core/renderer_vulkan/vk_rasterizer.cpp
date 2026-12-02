@@ -435,7 +435,7 @@ void RasterizerVulkan::ReadMeshEmulationProbe() {
         }
         return result;
     };
-    u64 triangles{}, degenerate{}, outside{}, bad_index{};
+    u64 triangles{}, unused_slots{}, outside{}, bad_index{};
     std::string sample;
     const u32 corners{probe.primitive_vertices};
     for (u32 group = 0; group < probe.groups; ++group) {
@@ -447,13 +447,8 @@ void RasterizerVulkan::ReadMeshEmulationProbe() {
                 storage[corner] = word(index_base + u64{primitive} * corners + corner);
             }
             const std::span<const u32> indices{storage.data(), corners};
-            // Slots past the primitive count: 0 0 0 for triangles, the unused marker otherwise.
-            const bool unused{
-                corners == 3
-                    ? indices[0] == indices[1] && indices[1] == indices[2]
-                    : indices[0] == Shader::Backend::SPIRV::MESH_EMULATION_UNUSED_VERTEX};
-            if (unused) {
-                ++degenerate;
+            if (indices[0] == Shader::Backend::SPIRV::MESH_EMULATION_UNUSED_VERTEX) {
+                ++unused_slots;
                 continue;
             }
             ++triangles;
@@ -482,7 +477,8 @@ void RasterizerVulkan::ReadMeshEmulationProbe() {
     LOG_INFO(Render_Vulkan,
              "Mesh emulation probe frame {}: {} groups, {} primitives of {} vertices ({} unused "
              "slots), {} with every vertex off screen, {} with a bad index; first primitives:{}",
-             probe.frame, probe.groups, triangles, corners, degenerate, outside, bad_index, sample);
+             probe.frame, probe.groups, triangles, corners, unused_slots, outside, bad_index,
+             sample);
 }
 
 const RasterizerVulkan::MeshArena& RasterizerVulkan::AcquireMeshArena() {

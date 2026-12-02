@@ -231,7 +231,8 @@ u32 Saturate(u64 value) {
 constexpr u32 LOOKUP_PAYLOAD_WORDS = 3;
 constexpr u32 LOOKUP_GROUPS = 2;
 
-std::vector<u32> MeshLookupCode(const Shader::MeshInfo& mesh, u32 spirv_version) {
+std::vector<u32> MeshComputeCode(const Shader::MeshInfo& mesh, u32 spirv_version,
+                                 const auto& emit_guest) {
     namespace IR = Shader::IR;
     Shader::ObjectPool<IR::Inst> pool;
     IR::Block block{pool};
@@ -249,8 +250,7 @@ std::vector<u32> MeshLookupCode(const Shader::MeshInfo& mesh, u32 spirv_version)
 
     IR::IREmitter ir{block};
     ir.Prologue();
-    ir.IsbeWriteAttribute(ir.Imm32(0), ir.IsbeRead(ir.Imm32(8)));
-    ir.IsbeWriteAttribute(ir.Imm32(128), ir.IsbeRead(ir.Imm32(0)));
+    emit_guest(ir);
     ir.Epilogue();
 
     Shader::Profile profile;
@@ -266,9 +266,9 @@ std::vector<u32> MeshLookupCode(const Shader::MeshInfo& mesh, u32 spirv_version)
     return SPIRV::EmitSPIRV(profile, runtime, program, bindings);
 }
 
-class MeshLookup : public Vulkan::ComputePass {
+class MeshCompute : public Vulkan::ComputePass {
 public:
-    explicit MeshLookup(Harness& harness_, std::span<const u32> code)
+    explicit MeshCompute(Harness& harness_, std::span<const u32> code)
         : ComputePass(harness_.device, harness_.scheduler, harness_.descriptor_pool, BINDINGS,
                       TEMPLATE, BANK_INFO, {}, code),
           harness{harness_} {}
@@ -400,8 +400,11 @@ TEST_CASE("Mesh fallback selects the live task and its payload across the 17-bit
     mesh.vertex_lines = {static_cast<u32>(Shader::IR::Attribute::PositionX),
                          static_cast<u32>(Shader::IR::Attribute::PositionY)};
     const u32 block_words = SPIRV::MeshEmulationBlockWords(mesh);
-    const auto code = MeshLookupCode(mesh, spirv_version);
-    MeshLookup lookup{harness, code};
+    const auto code = MeshComputeCode(mesh, spirv_version, [](Shader::IR::IREmitter& ir) {
+        ir.IsbeWriteAttribute(ir.Imm32(0), ir.IsbeRead(ir.Imm32(8)));
+        ir.IsbeWriteAttribute(ir.Imm32(128), ir.IsbeRead(ir.Imm32(0)));
+    });
+    MeshCompute lookup{harness, code};
 
     constexpr u32 boundary = 1U << 17;
     struct Case {
@@ -419,6 +422,62 @@ TEST_CASE("Mesh fallback selects the live task and its payload across the 17-bit
             const bool leading = group < leading_groups;
             CHECK(result[base] == (leading ? 0 : live_task));
             CHECK(result[base + 1] == (leading ? group : group - leading_groups));
+        }
+    }
+}
+
+TEST_CASE("Mesh fallback marks every index of an out-of-range primitive as unused",
+          "[video_core][mesh_fallback][mesh_index_bounds]") {
+    TestDevice test;
+    const u32 spirv_version = test.device->SupportedSpirvVersion();
+    if (spirv_version < 0x00010400) {
+        SKIP("The mesh compute shader requires SPIR-V 1.4 workgroup interfaces");
+    }
+    Harness harness{*test.device};
+    constexpr u32 max_vertices = 3;
+    constexpr u32 marker = SPIRV::MESH_EMULATION_UNUSED_VERTEX;
+    constexpr std::array expected{
+        std::array{2U, 0U, 1U},
+        std::array{marker, marker, marker},
+        std::array{marker, marker, marker},
+        std::array{2U, 2U, 2U},
+        std::array{marker, marker, marker},
+    };
+    for (const u32 topology : {0U, 1U, 4U}) {
+        CAPTURE(topology);
+        Shader::MeshInfo mesh;
+        mesh.topology = topology;
+        mesh.max_vertices = max_vertices;
+        mesh.max_primitives = static_cast<u32>(expected.size());
+        mesh.payload_words = LOOKUP_PAYLOAD_WORDS;
+        mesh.vertex_lines = {static_cast<u32>(Shader::IR::Attribute::PositionX)};
+        const u32 corners = mesh.PrimitiveVertices();
+        const u32 block_words = SPIRV::MeshEmulationBlockWords(mesh);
+        auto indices = std::array{
+            std::array{2U, 0U, 1U}, std::array{0U, 1U, 2U}, std::array{255U, 4U, 3U},
+            std::array{2U, 2U, 2U}, std::array{0U, 1U, 2U},
+        };
+        indices[1][corners - 1] = max_vertices;
+        const auto code = MeshComputeCode(mesh, spirv_version, [&](Shader::IR::IREmitter& ir) {
+            for (u32 primitive = 0; primitive < mesh.max_primitives; ++primitive) {
+                for (u32 corner = 0; corner < corners; ++corner) {
+                    ir.IsbeWriteMapU8(ir.Imm32(4 + primitive * corners + corner),
+                                      ir.Imm32(indices[primitive][corner]));
+                }
+            }
+            ir.IsbeWriteMapU32(ir.Imm32(3), ir.Imm32(mesh.max_primitives - 1));
+        });
+        MeshCompute compute{harness, code};
+        const auto output = compute.Run(1, 0, 0, block_words);
+        for (u32 group = 0; group < LOOKUP_GROUPS; ++group) {
+            for (u32 primitive = 0; primitive < mesh.max_primitives; ++primitive) {
+                for (u32 corner = 0; corner < corners; ++corner) {
+                    CAPTURE(group, primitive, corner);
+                    const u32 word =
+                        group * block_words + max_vertices + primitive * corners + corner;
+                    CHECK(output[word] == expected[primitive][corner]);
+                }
+            }
         }
     }
 }

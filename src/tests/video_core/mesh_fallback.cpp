@@ -381,12 +381,13 @@ TEST_CASE("Mesh fallback blocks hold one index per point and two per line",
     REQUIRE(SPIRV::MeshEmulationBlockWords(mesh) == vertex_words + 8);
 }
 
-TEST_CASE("Mesh fallback vertex shader gives points a size and culls unused points and lines",
+TEST_CASE("Mesh fallback vertex shader gives points a size and clips unused primitives",
           "[video_core][spirv][mesh_fallback]") {
     MeshInfo mesh{TriangleMesh()};
-    REQUIRE_FALSE(HasBuiltIn(
-        SPIRV::EmitMeshEmulationVertex(MakeProfile(), mesh, OUTPUT_BINDING, ~0U, false),
-        spv::BuiltIn::PointSize));
+    const auto triangles{
+        SPIRV::EmitMeshEmulationVertex(MakeProfile(), mesh, OUTPUT_BINDING, ~0U, false)};
+    REQUIRE_FALSE(HasBuiltIn(triangles, spv::BuiltIn::PointSize));
+    REQUIRE(HasBuiltIn(triangles, spv::BuiltIn::ClipDistance));
     mesh.topology = 1;
     const std::vector<u32> lines{
         SPIRV::EmitMeshEmulationVertex(MakeProfile(), mesh, OUTPUT_BINDING, ~0U, false)};
