@@ -65,8 +65,18 @@ constexpr auto PresenceInterval = std::chrono::seconds{60};
 // A changed presence waits this long after the last one, so a game can't spend the budget.
 constexpr auto PresenceMinInterval = std::chrono::seconds{30};
 
-// True when the user turned on online play through Nextendo.
+// The configured opt-in in the launcher, or the opt-in captured at game launch.
 bool OnlinePlayActive();
+
+class GameOnlinePlay {
+public:
+    GameOnlinePlay();
+    ~GameOnlinePlay();
+    GameOnlinePlay(const GameOnlinePlay&) = delete;
+    GameOnlinePlay& operator=(const GameOnlinePlay&) = delete;
+};
+
+bool GameSpeedLocked();
 
 // Sends the API requests to base instead of nextendo.network, and forgets the request budget
 // and the renewal backoff. For tests, which answer from a local server.

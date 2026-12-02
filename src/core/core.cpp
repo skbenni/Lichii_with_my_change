@@ -17,6 +17,7 @@
 #include "common/literals.h"
 #include "common/logging.h"
 #include "common/memory_detect.h"
+#include "common/nextendo.h"
 #include "common/nx2_sampler.h"
 #include "common/adpf.h"
 #include "common/scope_exit.h"
@@ -504,9 +505,11 @@ struct System::Impl {
             const char* value = std::getenv("EDEN_NX2_CNTFRQ");
             return value != nullptr ? std::strtoull(value, nullptr, 10) : 0ULL;
         }();
-        const u64 cntfrq = forced_cntfrq != 0 ? forced_cntfrq
-                           : switch2_program  ? Common::WallClock::Switch2CNTFRQ
-                                              : Common::WallClock::CNTFRQ;
+        const u64 native_cntfrq =
+            switch2_program ? Common::WallClock::Switch2CNTFRQ : Common::WallClock::CNTFRQ;
+        const u64 cntfrq = forced_cntfrq != 0 && !Settings::OnlineSpeedLocked()
+                              ? forced_cntfrq
+                              : native_cntfrq;
         Common::g_wall_clock.SetGuestCNTFRQ(cntfrq);
         LOG_INFO(Core, "Guest counter frequency: {} Hz", cntfrq);
         // The guest clocks derive from the host TSC calibration (or the OS clock). A wrong rate
@@ -750,6 +753,7 @@ struct System::Impl {
         return perf_stats->GetAndResetStats(core_timing.GetGlobalTimeUs());
     }
 
+    std::optional<Common::Nextendo::GameOnlinePlay> game_online_play;
     Timing::CoreTiming core_timing;
     Kernel::KernelCore kernel;
     /// RealVfsFilesystem instance
@@ -867,6 +871,7 @@ bool System::IsPaused() const {
 
 void System::ShutdownMainProcess() {
     impl->ShutdownMainProcess();
+    impl->game_online_play.reset();
 }
 
 bool System::IsShuttingDown() const {
@@ -910,7 +915,14 @@ SystemResultStatus System::InitializeForGpuReplay(Frontend::EmuWindow& emu_windo
 
 SystemResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::string& filepath,
                                 Service::AM::FrontendAppletParameters& params) {
-    return impl->Load(*this, emu_window, filepath, params);
+    impl->game_online_play.emplace();
+    const auto result = impl->Load(*this, emu_window, filepath, params);
+    if (result != SystemResultStatus::Success) {
+        impl->game_online_play.reset();
+    } else if (Settings::OnlineSpeedLocked()) {
+        LOG_INFO(Core, "Speed locked to 100% for online play");
+    }
+    return result;
 }
 
 bool System::IsPoweredOn() const {

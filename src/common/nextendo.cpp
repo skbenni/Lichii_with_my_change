@@ -71,6 +71,8 @@ std::mutex api_mutex;
 std::string api_base{ApiBase};
 std::deque<std::chrono::steady_clock::time_point> recent_requests;
 std::atomic_bool sign_in_running{false};
+enum class GameOnlineMode { NoGame, Offline, Online };
+std::atomic<GameOnlineMode> game_online_mode{GameOnlineMode::NoGame};
 // Taken after account_mutex when both are held.
 std::mutex social_mutex;
 std::unordered_map<Common::UUID, SocialCache> social_caches;
@@ -822,7 +824,23 @@ bool TakeRequestSlot() {
 }
 
 bool OnlinePlayActive() {
-    return Settings::values.nextendo_enabled.GetValue();
+    const auto mode = game_online_mode.load(std::memory_order_relaxed);
+    return mode == GameOnlineMode::NoGame ? Settings::values.nextendo_enabled.GetValue()
+                                          : mode == GameOnlineMode::Online;
+}
+
+GameOnlinePlay::GameOnlinePlay() {
+    const auto mode = Settings::values.nextendo_enabled.GetValue() ? GameOnlineMode::Online
+                                                                   : GameOnlineMode::Offline;
+    game_online_mode.store(mode, std::memory_order_relaxed);
+}
+
+GameOnlinePlay::~GameOnlinePlay() {
+    game_online_mode.store(GameOnlineMode::NoGame, std::memory_order_relaxed);
+}
+
+bool GameSpeedLocked() {
+    return game_online_mode.load(std::memory_order_relaxed) == GameOnlineMode::Online;
 }
 
 void SetApiBaseForTests(std::string base) {

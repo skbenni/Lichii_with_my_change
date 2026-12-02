@@ -147,7 +147,9 @@ void ConfigureNetwork::ApplyConfiguration() {
     Settings::values.airplane_mode = ui->airplane_mode->isChecked();
     Settings::values.lan_play = ui->lan_play->isChecked();
     if (!per_game) {
-        Settings::values.nextendo_enabled = ui->nextendo_enabled->isChecked();
+        if (!system.IsPoweredOn()) {
+            Settings::values.nextendo_enabled = ui->nextendo_enabled->isChecked();
+        }
         Settings::values.nextendo_sync_profile = ui->nextendo_sync_profile->isChecked();
         Settings::values.nextendo_client_id = NextendoClientId(ui->nextendo_client_id->text());
         Settings::values.online_service_redirect = ui->online_service_redirect->isChecked();
@@ -200,7 +202,8 @@ void ConfigureNetwork::SetConfiguration() {
     ui->redirect_loopback_only->setChecked(
         Settings::values.online_redirect_loopback_only.GetValue());
     ui->redirect_group->setEnabled(runtime_lock);
-    ui->nextendo_enabled->setChecked(Settings::values.nextendo_enabled.GetValue());
+    ui->nextendo_enabled->setChecked(Common::Nextendo::OnlinePlayActive());
+    ui->nextendo_enabled->setEnabled(runtime_lock);
     ui->nextendo_sync_profile->setChecked(Settings::values.nextendo_sync_profile.GetValue());
     ui->nextendo_client_id->setText(
         QString::fromStdString(Settings::values.nextendo_client_id.GetValue()));

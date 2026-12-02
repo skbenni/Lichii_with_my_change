@@ -135,6 +135,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStatusBar>
+#include <QToolTip>
 #include <QVBoxLayout>
 #include <QWidgetAction>
 #include <QtConcurrentRun>
@@ -1322,6 +1323,15 @@ void MainWindow::InitializeWidgets() {
             render_window->show();
             render_window->setFocus();
             OnToggleStatusBar();
+            if (std::exchange(online_speed_notice_pending, false)) {
+                const auto message = tr("Speed locked to 100% for online play");
+                if (statusBar()->isVisible() && ui->action_Show_Status_Bar->isChecked()) {
+                    statusBar()->showMessage(message, 5000);
+                } else if (!RunningUnderGamescope()) {
+                    QToolTip::showText(render_window->mapToGlobal(QPoint{16, 16}), message,
+                                       render_window, {}, 5000);
+                }
+            }
         }
     });
 
@@ -2320,9 +2330,10 @@ void MainWindow::UpdateMenuState() {
     for (QAction* action : running_actions) {
         action->setEnabled(emulation_running);
     }
-    speed_limit_action->setEnabled(emulation_running);
-    turbo_action->setEnabled(emulation_running);
-    slow_action->setEnabled(emulation_running);
+    const bool can_change_speed = emulation_running && !Settings::OnlineSpeedLocked();
+    speed_limit_action->setEnabled(can_change_speed);
+    turbo_action->setEnabled(can_change_speed);
+    slow_action->setEnabled(can_change_speed);
     ingame_menu_action->setEnabled(emulation_running);
 
     ui->action_Firmware_From_Folder->setEnabled(!emulation_running);
@@ -3090,6 +3101,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     frame_gen_fps = 0.0;
     frame_gen_fps_timer.invalidate();
     refresh_action->setDisabled(true);
+    online_speed_notice_pending = Settings::OnlineSpeedLocked();
     SetFPSSuffix();
 
     if (UISettings::values.hide_mouse || Settings::values.mouse_panning) {
@@ -7106,7 +7118,7 @@ void MainWindow::UpdateStatusBar() {
 
     QStringList status{fpsText, tr("Frame: %1 ms").arg(results.frametime * 1000.0, 0, 'f', 2),
                        tr("Scale: %1×").arg(Settings::values.resolution_info.up_factor)};
-    const bool limited = Settings::values.use_speed_limit.GetValue();
+    const bool limited = Settings::SpeedLimitEnabled();
     const auto speed_limit = Settings::SpeedLimit();
     if (!Settings::values.use_multi_core.GetValue()) {
         const double speed = results.emulation_speed * 100.0;
@@ -7521,7 +7533,8 @@ void MainWindow::SetFirmwareVersion() {
 }
 
 void MainWindow::SetFPSSuffix() {
-    const auto mode = Settings::values.current_speed_mode.GetValue();
+    const auto mode = Settings::OnlineSpeedLocked() ? Settings::SpeedMode::Standard
+                                                    : Settings::values.current_speed_mode.GetValue();
     turbo_action->setChecked(mode == Settings::SpeedMode::Turbo);
     slow_action->setChecked(mode == Settings::SpeedMode::Slow);
     switch (mode) {
@@ -7532,7 +7545,7 @@ void MainWindow::SetFPSSuffix() {
         m_fpsSuffix = tr("Turbo");
         break;
     case Settings::SpeedMode::Standard:
-        const bool limited = Settings::values.use_speed_limit.GetValue();
+        const bool limited = Settings::SpeedLimitEnabled();
         m_fpsSuffix = limited ? QString{} : tr("Unlocked");
         break;
     }
