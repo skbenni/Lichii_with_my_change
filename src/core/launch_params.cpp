@@ -14,6 +14,7 @@
 #include "core/core.h"
 #include "core/hle/service/acc/profile_manager.h"
 #include "core/launch_params.h"
+#include "lichii_cmd/emu_window/display_target.h"
 
 #undef _UNICODE
 #include <getopt.h>
@@ -44,6 +45,7 @@ LaunchParams ParseLaunchParams(Core::System& system, int argc, char *argv[], wch
         {"pack-nup", required_argument, 0, 'N'},
         {"unpack-nup", required_argument, 0, 'U'},
         {"edit-nup", required_argument, 0, 'E'},
+        {"display", required_argument, 0, 0x108},
         {"nup-name", required_argument, 0, 0x100},
         {"nup-icon", required_argument, 0, 0x101},
         {"nup-version", required_argument, 0, 0x102},
@@ -108,6 +110,15 @@ LaunchParams ParseLaunchParams(Core::System& system, int argc, char *argv[], wch
             case 0x107:
                 p.edit_nup_publisher = std::string{};
                 break;
+            case 0x108: {
+                if (const auto index = EmuWindow::ParseDisplayIndex(optarg)) {
+                    p.display_index = *index;
+                    LOG_INFO(Frontend, "Placing the window on display {}...", *index);
+                } else {
+                    LOG_WARNING(Frontend, "Ignoring invalid --display value '{}'", optarg);
+                }
+                break;
+            }
             case 'i': {
                 p.input_profile = std::string(optarg);
                 break;
@@ -245,6 +256,8 @@ void ApplyLaunchParams(LaunchParams const& lp) noexcept {
             " [options] <filename>\n"
             "-c, --config          Load the specified configuration file\n"
             "-f, --fullscreen      Start in fullscreen mode\n"
+            "--display <index>     Open the window on the given display (windowed mode on native\n"
+            "                      Wayland cannot be placed; the compositor picks the output)\n"
             "-g, --game            File path of the game to load\n"
             "-h, --help            Display this help and exit\n"
             "-m, --multiplayer=nick:password@address:port"

@@ -22,7 +22,7 @@ class InputSubsystem;
 class EmuWindow_SDL3_GL final : public EmuWindow_SDL3 {
 public:
     explicit EmuWindow_SDL3_GL(InputCommon::InputSubsystem* input_subsystem_, Core::System& system_,
-                               bool fullscreen);
+                               bool fullscreen, int display_index);
     ~EmuWindow_SDL3_GL();
 
     std::unique_ptr<Core::Frontend::GraphicsContext> CreateSharedContext() const override;

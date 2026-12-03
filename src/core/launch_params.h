@@ -38,6 +38,9 @@ struct LaunchParams {
     u16 port = Network::DefaultRoomPort;
     bool use_multiplayer = false;
     bool fullscreen = false;
+
+    /// eden-cli --display <index>: open the window on this display. -1 = option not given.
+    int display_index = -1;
     bool force_null_render = false;
     bool force_single_core = false;
     // print
