@@ -6,6 +6,7 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
 #include <SDL3/SDL.h>
 #include "core/frontend/emu_window.h"
 #include "lichii_cmd/emu_window/emu_window_sdl3.h"
@@ -35,4 +36,10 @@ private:
 
     /// The OpenGL context associated with the core
     std::unique_ptr<Core::Frontend::GraphicsContext> core_context;
+
+    /// Serializes making contexts current on render_window and creating shared ones.
+    /// CreateSharedContext borrows window_context on the calling thread, and wglMakeCurrent failed
+    /// now and then (Windows, NVIDIA) when the shader workers made their contexts current on the
+    /// window at the same time.
+    mutable std::mutex make_current_mutex;
 };
