@@ -118,8 +118,7 @@ void Controller::Initialize() {
     }
 
     switch (controller_private_arg.mode) {
-    case ControllerSupportMode::ShowControllerSupport:
-    case ControllerSupportMode::ShowControllerStrapGuide: {
+    case ControllerSupportMode::ShowControllerSupport: {
         const std::shared_ptr<IStorage> user_arg_storage = PopInData();
         ASSERT(user_arg_storage != nullptr);
 
@@ -146,6 +145,9 @@ void Controller::Initialize() {
         }
         break;
     }
+    case ControllerSupportMode::ShowControllerStrapGuide:
+        PopInData();
+        break;
     case ControllerSupportMode::ShowControllerFirmwareUpdate: {
         const std::shared_ptr<IStorage> update_arg_storage = PopInData();
         ASSERT(update_arg_storage != nullptr);
@@ -230,6 +232,8 @@ void Controller::Execute() {
         break;
     }
     case ControllerSupportMode::ShowControllerStrapGuide:
+        ConfigurationComplete(true);
+        break;
     case ControllerSupportMode::ShowControllerFirmwareUpdate:
     case ControllerSupportMode::ShowControllerKeyRemappingForSystem:
         UNIMPLEMENTED_MSG("ControllerSupportMode={} is not implemented",
