@@ -267,7 +267,7 @@ class TextureCache : public VideoCommon::ChannelSetupCaches<TextureCacheChannelI
     void MarkImageWritten(ImageId image_id, Image& image, DAddr cpu_addr, size_t size);
 
     /// SparseTiles images: binds and uploads the parts written since the last upload.
-    bool RefreshSparseTiles(Image& image);
+    void RefreshSparseTiles(Image& image);
 
     /// Image::BindTiles, counting what it binds in total_used_memory.
     bool BindSparseTiles(Image& image, std::span<const LevelRect> rects);

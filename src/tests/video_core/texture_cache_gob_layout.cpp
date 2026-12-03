@@ -145,6 +145,17 @@ struct TestImage : VideoCommon::ImageBase {
         ++tile_bind_attempts;
         return !std::exchange(refuse_next_tile_bind, false);
     }
+    bool BackTilesWhole() {
+        if (!BindTiles({})) {
+            return false;
+        }
+        shares_zero_tile = false;
+        std::ranges::fill(gpu_bytes, 0);
+        return true;
+    }
+    bool SparseTilesShareZeroBlock() const {
+        return shares_zero_tile;
+    }
     u32 SparseTileWidth() const {
         return 16;
     }
@@ -166,6 +177,7 @@ struct TestImage : VideoCommon::ImageBase {
     std::shared_ptr<int> lifetime;
     u32 tile_bind_attempts{};
     bool refuse_next_tile_bind{};
+    bool shares_zero_tile{};
 };
 
 struct TestImageView : VideoCommon::ImageViewBase {
@@ -302,6 +314,10 @@ struct TextureCacheTestAccess {
     template <class C>
     static void PrepareRead(C& cache, ImageId id) {
         cache.PrepareImage(id, false, false);
+    }
+    template <class C>
+    static void PrepareWrite(C& cache, ImageId id) {
+        cache.PrepareImage(id, true, false);
     }
     template <class C>
     static void ScheduleDecode(C& cache, ImageId id, size_t bytes) {
@@ -504,6 +520,49 @@ TEST_CASE("A refused sparse tile bind leaves the upload pending for read-only pr
     REQUIRE(f.runtime.uploaded == std::vector<GPUVAddr>{gpu_addr});
     CHECK(image.gpu_bytes.at(0) == 0x11);
     CHECK(image.gpu_bytes.at(16 * 4) == (write_second_tile ? 0x22 : 0));
+}
+
+TEST_CASE("A successful sparse reload while preparing a GPU write consumes the pending upload",
+          "[video_core][texture_cache][sparse_tile_retry]") {
+    using VideoCommon::ImageFlagBits;
+    constexpr GPUVAddr gpu_addr = 0x100000;
+    constexpr DAddr cpu_addr = 0x10000;
+    constexpr size_t gob_bytes = 512;
+    Fixture f;
+    auto& cache = *f.cache;
+    auto info = MakeInfo();
+    info.size = {32, 8, 1};
+    f.runtime.allow_cpu_uploads = true;
+    const auto id = Access::Insert(cache, info, gpu_addr, cpu_addr);
+    auto& image = Access::Image(cache, id);
+    image.flags |= ImageFlagBits::SparseTiles | ImageFlagBits::Unbacked;
+    image.flags &= ~ImageFlagBits::CpuModified;
+    image.shares_zero_tile = true;
+    cache.MarkStorageWrite(Access::View(cache, id));
+    REQUIRE(image.storage_written_levels == 1);
+    Tegra::Nx2SparseRegionCreated(gpu_addr, image.guest_size_bytes, gob_bytes);
+    SCOPE_EXIT { Tegra::Nx2SparseRegionDestroyed(gpu_addr); };
+    Tegra::Nx2SparseBlockWritten(gpu_addr, 0);
+    f.bytes[0] = 0x11;
+    cache.WriteMemory(cpu_addr, 1);
+
+    image.refuse_next_tile_bind = true;
+    Access::PrepareWrite(cache, id);
+    REQUIRE_FALSE(image.shares_zero_tile);
+    REQUIRE(image.tile_bind_attempts == 3);
+    REQUIRE(f.runtime.uploaded == std::vector<GPUVAddr>{gpu_addr});
+    REQUIRE(image.gpu_bytes.at(0) == 0x11);
+    CHECK_FALSE(True(image.flags & ImageFlagBits::CpuModified));
+    CHECK(True(image.flags & ImageFlagBits::GpuModified));
+    CHECK(image.dirty_ranges.empty());
+    CHECK(image.load_tick == 1);
+    CHECK(image.storage_written_levels == 0);
+
+    image.gpu_bytes.at(0) = 0x33;
+    Access::PrepareRead(cache, id);
+    CHECK(image.tile_bind_attempts == 3);
+    CHECK(f.runtime.uploaded == std::vector<GPUVAddr>{gpu_addr});
+    CHECK(image.gpu_bytes.at(0) == 0x33);
 }
 
 TEST_CASE("Async texture allocation failure retires without uploading",
