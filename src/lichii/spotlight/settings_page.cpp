@@ -81,12 +81,28 @@ public:
         source = source_;
     }
 
+    /// Draws the accent ring along the surface's radius while `field` has focus. A style sheet
+    /// border on the field itself clips at the corners of a radius this large.
+    void RingOnFocus(QWidget* field) {
+        focus_field = field;
+        field->installEventFilter(this);
+    }
+
 protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == focus_field &&
+            (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)) {
+            update();
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setBrush(source ? source() : fill);
-        painter.setPen(border.alpha() == 0 ? QPen(Qt::NoPen) : QPen(border));
+        const QColor pen = focus_field && focus_field->hasFocus() ? Color::Accent() : border;
+        painter.setPen(pen.alpha() == 0 ? QPen(Qt::NoPen) : QPen(pen));
         painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
     }
 
@@ -95,6 +111,7 @@ private:
     Color::Source source = nullptr;
     QColor border;
     int radius;
+    QWidget* focus_field = nullptr;
 };
 
 class SettingsBackdrop final : public QWidget {
@@ -1369,12 +1386,12 @@ SettingsPage::SettingsPage(QWidget* parent, bool per_game) : QWidget(parent) {
     search->addAction(Icon(QStringLiteral("magnifying-glass"), Color::TextSecondary(), 16),
                       QLineEdit::LeadingPosition);
     search->setStyleSheet(
-        QStringLiteral("QLineEdit { background: transparent; color: %1; border-radius: 19px; "
-                       "border: 1px solid transparent; padding-left: 5px; } "
-                       "QLineEdit:focus { border-color: %2; }")
-            .arg(CssColor(Color::Text()), CssColor(Color::Accent())));
+        QStringLiteral("QLineEdit { background: transparent; color: %1; "
+                       "border: 1px solid transparent; padding-left: 5px; }")
+            .arg(CssColor(Color::Text())));
     auto* search_pill = new Surface(Color::Fill(), 19);
     search_pill->setFixedHeight(38);
+    search_pill->RingOnFocus(search);
     auto* search_layout = new QVBoxLayout(search_pill);
     search_layout->setContentsMargins(0, 0, 0, 0);
     search_layout->addWidget(search);

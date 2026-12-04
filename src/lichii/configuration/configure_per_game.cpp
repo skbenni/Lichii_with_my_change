@@ -623,7 +623,7 @@ void ConfigurePerGame::BuildSettings() {
     using Spotlight::SettingsPage;
     namespace Color = Spotlight::Color;
     namespace Tints = Spotlight::SettingsColor;
-    setWindowFlag(Qt::FramelessWindowHint, Spotlight::ClientFrame());
+    Spotlight::UseClientFrame(this);
     if (Spotlight::ClientFrame()) {
         Spotlight::RoundWindowCorners(this);
     }
@@ -1929,6 +1929,21 @@ void ConfigurePerGame::changeEvent(QEvent* event) {
 
     QDialog::changeEvent(event);
 }
+
+#ifdef Q_OS_WIN
+bool ConfigurePerGame::event(QEvent* event) {
+    Spotlight::WindowsWindowFrame::HandleEvent(*this, event);
+    return QDialog::event(event);
+}
+
+bool ConfigurePerGame::nativeEvent(const QByteArray& event_type, void* message, qintptr* result) {
+    if (event_type == QByteArrayLiteral("windows_generic_MSG") && Spotlight::ClientFrame() &&
+        window_frame.HandleMessage(*this, message, result)) {
+        return true;
+    }
+    return QDialog::nativeEvent(event_type, message, result);
+}
+#endif
 
 void ConfigurePerGame::RetranslateUI() {
     ui->retranslateUi(this);

@@ -28,6 +28,10 @@
 #include "qt_common/util/vk.h"
 #include "lichii/configuration/configuration_shared.h"
 
+#ifdef Q_OS_WIN
+#include "lichii/spotlight/top_bar.h"
+#endif
+
 namespace Core {
 class System;
 }
@@ -114,6 +118,12 @@ private:
     void done(int result) override;
     void reject() override;
     void changeEvent(QEvent* event) override;
+#ifdef Q_OS_WIN
+    bool event(QEvent* event) override;
+    bool nativeEvent(const QByteArray& event_type, void* message, qintptr* result) override;
+
+    Spotlight::WindowsWindowFrame window_frame;
+#endif
     void RetranslateUI();
 
     void BuildSettings();

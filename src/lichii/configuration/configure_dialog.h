@@ -14,6 +14,10 @@
 #include "qt_common/config/uisettings.h"
 #include "qt_common/util/vk.h"
 
+#ifdef Q_OS_WIN
+#include "lichii/spotlight/top_bar.h"
+#endif
+
 namespace Core {
 class System;
 }
@@ -103,6 +107,12 @@ signals:
 private:
     void changeEvent(QEvent* event) override;
     void reject() override;
+#ifdef Q_OS_WIN
+    bool event(QEvent* event) override;
+    bool nativeEvent(const QByteArray& event_type, void* message, qintptr* result) override;
+
+    Spotlight::WindowsWindowFrame window_frame;
+#endif
     struct PresetSources {
         QComboBox* resolution = nullptr;
         QComboBox* filter = nullptr;

@@ -912,6 +912,21 @@ void ConfigureDialog::changeEvent(QEvent* event) {
     QDialog::changeEvent(event);
 }
 
+#ifdef Q_OS_WIN
+bool ConfigureDialog::event(QEvent* event) {
+    Spotlight::WindowsWindowFrame::HandleEvent(*this, event);
+    return QDialog::event(event);
+}
+
+bool ConfigureDialog::nativeEvent(const QByteArray& event_type, void* message, qintptr* result) {
+    if (event_type == QByteArrayLiteral("windows_generic_MSG") && Spotlight::ClientFrame() &&
+        window_frame.HandleMessage(*this, message, result)) {
+        return true;
+    }
+    return QDialog::nativeEvent(event_type, message, result);
+}
+#endif
+
 void ConfigureDialog::reject() {
     accept();
 }
@@ -924,7 +939,7 @@ void ConfigureDialog::OnLanguageChanged(const QString& locale) {
 }
 
 void ConfigureDialog::BuildSettings() {
-    setWindowFlag(Qt::FramelessWindowHint, Spotlight::ClientFrame());
+    Spotlight::UseClientFrame(this);
     settings_page = new SettingsPage(this, false);
     for (const char* name :
          {"label_external_desc", "external_content_list", "add_external_dir_button",
