@@ -270,7 +270,9 @@ Frame* PresentManager::GetRenderFrame() {
     free_queue.pop_front();
 
     // Wait for the presentation to be finished so all frame resources are free
-    frame->present_done.Wait();
+    if (frame->present_done.Wait() == VK_ERROR_DEVICE_LOST) {
+        device.ReportLoss();
+    }
     blocked_time.fetch_add((std::chrono::steady_clock::now() - waiting).count(),
                            std::memory_order_relaxed);
     frame->present_done.Reset();
