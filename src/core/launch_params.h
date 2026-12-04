@@ -54,5 +54,8 @@ struct LaunchParams {
 
 LaunchParams ParseLaunchParams(Core::System& system, int argc, char *argv[], wchar_t *argv_w[]) noexcept;
 void ApplyLaunchParams(LaunchParams const& lp) noexcept;
+/// What -h/--help and -v/--version print, or nothing when neither is given. Parses quietly and
+/// without a system, so a frontend can answer them before it starts. argv ends with a null entry.
+std::optional<std::string> LaunchInformationText(int argc, char *argv[]);
 
 }
