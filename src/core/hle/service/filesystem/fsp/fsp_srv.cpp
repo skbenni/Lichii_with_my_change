@@ -300,8 +300,8 @@ Result FSP_SRV::OpenSaveDataFileSystem(OutInterface<IFileSystem> out_interface,
         break;
     }
 
-    *out_interface =
-        std::make_shared<IFileSystem>(system, std::move(dir), SizeGetter::FromStorageId(fsc, id));
+    *out_interface = std::make_shared<IFileSystem>(system, std::move(dir),
+                                                   SizeGetter::FromStorageId(fsc, id), true);
 
     R_SUCCEED();
 }
@@ -346,8 +346,8 @@ Result FSP_SRV::OpenSaveDataFileSystemBySystemSaveDataId(OutInterface<IFileSyste
         break;
     }
 
-    *out_interface =
-        std::make_shared<IFileSystem>(system, std::move(dir), SizeGetter::FromStorageId(fsc, id));
+    *out_interface = std::make_shared<IFileSystem>(system, std::move(dir),
+                                                   SizeGetter::FromStorageId(fsc, id), true);
 
     R_SUCCEED();
 }
@@ -526,6 +526,9 @@ Result FSP_SRV::OpenDataStorageByDataId(OutInterface<IStorage> out_interface,
         LOG_ERROR(Service_FS,
                   "Could not open data storage with title_id={:016X}, storage_id={:02X}", title_id,
                   storage_id);
+        if (FileSys::SystemArchive::GetSystemArchiveName(title_id) != nullptr) {
+            fsc.NoteMissingSystemData(program_id, title_id);
+        }
         R_RETURN(ResultUnknown);
     }
 

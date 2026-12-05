@@ -1,286 +1,161 @@
-// SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+// SPDX-FileCopyrightText: Copyright 2026 Lichii Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <QFileInfo>
-#include <QFont>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QResizeEvent>
-#include <QScroller>
-#include <QScrollerProperties>
-#include <QStyle>
-#include <QToolButton>
+#include <algorithm>
+#include <QMouseEvent>
+#include <QToolTip>
 
-#include "qt_common/config/uisettings.h"
-#include "qt_common/game_list/model.h"
-#include "lichii/game/common.h"
 #include "lichii/game/game_card.h"
 #include "lichii/game/game_grid.h"
+#include "lichii/spotlight/nextendo_live.h"
 
-GameGrid::GameGrid(QWidget* parent) : QListView{parent} {
-    setObjectName(QStringLiteral("gameGridView"));
-    m_gameCard = new GameCard(this);
+GameGrid::GameGrid(QWidget* parent, Mode mode_)
+    : QListView(parent), m_gameCard(new GameCard(this)), mode(mode_) {
     setItemDelegate(m_gameCard);
-
-    setViewMode(QListView::ListMode);
-    setResizeMode(QListView::Fixed);
-    setUniformItemSizes(false);
+    setViewMode(QListView::IconMode);
+    setMovement(QListView::Static);
+    setResizeMode(QListView::Adjust);
+    setUniformItemSizes(true);
     setSelectionMode(QAbstractItemView::SingleSelection);
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-
+    setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    if (mode == Mode::Grid) {
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    }
     setEditTriggers(QAbstractItemView::NoEditTriggers);
     setContextMenuPolicy(Qt::CustomContextMenu);
-
-    setSpacing(0);
-    setWordWrap(true);
-    setTextElideMode(Qt::ElideRight);
     setFlow(QListView::LeftToRight);
-    setWrapping(true);
-
-    navigation_bar = new QWidget(this);
-    auto* navigation_layout = new QHBoxLayout(navigation_bar);
-    navigation_layout->setContentsMargins(8, 0, 8, 0);
-    navigation_layout->setSpacing(10);
-
-    back_button = new QToolButton(navigation_bar);
-    back_button->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
-    back_button->setIconSize(QSize(20, 20));
-    back_button->setAutoRaise(true);
-    back_button->setToolTip(tr("Back to game folders"));
-    back_button->setAccessibleName(tr("Back to game folders"));
-    back_button->setFixedSize(36, 36);
-    navigation_layout->addWidget(back_button);
-
-    folder_title = new QLabel(navigation_bar);
-    QFont title_font = folder_title->font();
-    title_font.setBold(true);
-    folder_title->setFont(title_font);
-    navigation_layout->addWidget(folder_title, 1);
-
-    navigation_bar->hide();
-    connect(back_button, &QToolButton::clicked, this,
-            [this] { SetBrowsedDirectory(-1); });
-}
-
-void GameGrid::SetModel(GameListModel* model) {
-    QListView::setModel(model);
+    setWrapping(mode == Mode::Grid);
+    setViewportMargins(0, 0, 32, 0);
+    setObjectName(mode == Mode::Grid ? QStringLiteral("spotlightGrid")
+                                     : QStringLiteral("spotlightCarousel"));
     UpdateIconSize();
+    connect(&Spotlight::NextendoLive::Instance(), &Spotlight::NextendoLive::Changed, viewport(),
+            qOverload<>(&QWidget::update));
 }
 
-int GameGrid::ApplyFilter(const QString& edit_filter_text, GameListModel* model) {
-    last_filter_text = edit_filter_text;
-    int row_count = model->rowCount();
-    bool has_games = false;
-
-    for (int i = 0; i < row_count; ++i) {
-        QStandardItem* item = model->item(i, 0);
-        if (!item)
-            continue;
-
-        const auto type = item->data(GameListItem::TypeRole).value<GameListItemType>();
-        if (type == GameListItemType::Game) {
-            has_games = true;
-        }
-        bool visible = false;
-        if (browsed_dir >= 0) {
-            if (type == GameListItemType::Game) {
-                bool in_browsed_dir = false;
-                const QVariant owner_dir = item->data(GameListItemPath::OwnerDirRole);
-                if (owner_dir.isValid()) {
-                    in_browsed_dir = owner_dir.toInt() == browsed_dir;
-                } else if (browsed_dir < UISettings::values.game_dirs.size()) {
-                    QString dir_path = QString::fromStdString(
-                        UISettings::values.game_dirs[browsed_dir].path);
-                    dir_path.replace(QLatin1Char('\\'), QLatin1Char('/'));
-                    if (!dir_path.isEmpty()) {
-                        if (!dir_path.endsWith(QLatin1Char('/'))) {
-                            dir_path.append(QLatin1Char('/'));
-                        }
-                        QString game_path =
-                            item->data(GameListItemPath::FullPathRole).toString();
-                        game_path.replace(QLatin1Char('\\'), QLatin1Char('/'));
-                        in_browsed_dir = game_path.startsWith(dir_path, Qt::CaseInsensitive);
-                    }
-                }
-                visible = in_browsed_dir && Lichii::FilterMatches(edit_filter_text, item);
-            }
-        } else if (type == GameListItemType::Game) {
-            visible = !edit_filter_text.isEmpty() &&
-
-                      Lichii::FilterMatches(edit_filter_text, item);
-        } else if (type == GameListItemType::CustomDir || type == GameListItemType::AddDir ||
-                   type == GameListItemType::SdmcDir ||
-                   type == GameListItemType::UserNandDir ||
-                   type == GameListItemType::SysNandDir) {
-            const bool installed_directory = type == GameListItemType::SdmcDir ||
-                                             type == GameListItemType::UserNandDir ||
-                                             type == GameListItemType::SysNandDir;
-            visible = (!installed_directory ||
-                       item->data(GameListDir::GameCountRole).toInt() > 0) &&
-                      Lichii::FilterMatches(edit_filter_text, item);
-        }
-
-        setRowHidden(i, !visible);
+void GameGrid::UpdateIconSize() {
+    const QSize cell = m_gameCard->UpdateSize(viewport()->size(), mode == Mode::Carousel);
+    if (gridSize() != cell) {
+        setGridSize(cell);
     }
+    viewport()->update();
+}
 
-    if (browsed_dir < 0 && !has_games) {
-        for (int i = 0; i < row_count; ++i) {
-            QStandardItem* item = model->item(i, 0);
-            if (!item)
-                continue;
-            const auto type = item->data(GameListItem::TypeRole).value<GameListItemType>();
-            if (type == GameListItemType::AddDir) {
-                setRowHidden(i, false);
-            }
-        }
+void GameGrid::SetFolderRow(bool shown) {
+    m_gameCard->SetFolderRow(shown);
+}
+
+QModelIndex GameGrid::indexAt(const QPoint& point) const {
+    const QModelIndex index =
+        QListView::indexAt(point - QPoint(GameCard::HitShift, GameCard::HitShift));
+    return index.isValid() && m_gameCard->HitTest(point, visualRect(index)) ? index : QModelIndex{};
+}
+
+void GameGrid::setSelection(const QRect& rect, QItemSelectionModel::SelectionFlags command) {
+    const QModelIndex index = indexAt(rect.center());
+    if (index.isValid()) {
+        QListView::setSelection(QRect(visualRect(index).center(), QSize(1, 1)), command);
     }
+}
 
-    const QModelIndex current = currentIndex();
-    if (current.isValid() && isRowHidden(current.row())) {
-        QModelIndex first_visible;
-        for (int i = 0; i < row_count; ++i) {
-            if (!isRowHidden(i)) {
-                first_visible = model->index(i, 0);
-                break;
-            }
-        }
-        if (first_visible.isValid()) {
-            setCurrentIndex(first_visible);
+void GameGrid::UpdateEffects(const QModelIndex& index) {
+    if (index.isValid()) {
+        constexpr int margin = GameCard::EffectMargin;
+        viewport()->update(visualRect(index).adjusted(-margin, -margin, margin, margin));
+    }
+}
+
+void GameGrid::dataChanged(const QModelIndex& top_left, const QModelIndex& bottom_right,
+                           const QList<int>& roles) {
+    QListView::dataChanged(top_left, bottom_right, roles);
+    viewport()->update();
+}
+
+void GameGrid::currentChanged(const QModelIndex& current, const QModelIndex& previous) {
+    QListView::currentChanged(current, previous);
+    UpdateEffects(previous);
+    UpdateEffects(current);
+}
+
+bool GameGrid::viewportEvent(QEvent* event) {
+    switch (event->type()) {
+    case QEvent::ToolTip: {
+        const auto* help = static_cast<QHelpEvent*>(event);
+        const QModelIndex index = indexAt(help->pos());
+        const QString tip = index.isValid()
+                                ? m_gameCard->ToolTip(help->pos(), visualRect(index), index)
+                                : QString{};
+        if (tip.isEmpty()) {
+            QToolTip::hideText();
         } else {
-            setCurrentIndex(QModelIndex());
-            clearSelection();
+            QToolTip::showText(help->globalPos(), tip, viewport());
         }
+        return true;
     }
-
-    int shown = 0;
-    for (int i = 0; i < row_count; ++i) {
-        const QStandardItem* item = model->item(i, 0);
-        if (item && !isRowHidden(i) &&
-            item->data(GameListItem::TypeRole).value<GameListItemType>() ==
-                GameListItemType::Game) {
-            ++shown;
+    case QEvent::HoverEnter:
+    case QEvent::HoverMove:
+    case QEvent::HoverLeave:
+    case QEvent::Leave: {
+        const QModelIndex index =
+            event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove
+                ? indexAt(static_cast<QHoverEvent*>(event)->position().toPoint())
+                : QModelIndex{};
+        if (index != hovered) {
+            UpdateEffects(hovered);
+            UpdateEffects(index);
+            hovered = index;
         }
+        break;
     }
-    return shown;
+    default:
+        break;
+    }
+    return QListView::viewportEvent(event);
 }
 
-void GameGrid::SetBrowsedDirectory(int dir_index) {
-    if (browsed_dir == dir_index) {
-        if (auto* model = qobject_cast<GameListModel*>(QListView::model())) {
-            ApplyFilter(last_filter_text, model);
-        }
-        return;
-    }
-    browsed_dir = dir_index;
-    const bool browsing = browsed_dir >= 0;
-    setViewportMargins(0, browsing ? 44 : 0, 0, 0);
-    navigation_bar->setVisible(browsing);
-    if (browsing && browsed_dir < UISettings::values.game_dirs.size()) {
-        const QString path = QString::fromStdString(
-            UISettings::values.game_dirs[browsed_dir].path);
-        QString name = QFileInfo(path).fileName();
-        if (name.isEmpty()) {
-            name = path;
-        }
-        folder_title->setText(name);
-    }
-    UpdateNavigationBarGeometry();
-
-    if (auto* model = qobject_cast<GameListModel*>(QListView::model())) {
-        ApplyFilter(last_filter_text, model);
-    }
-}
-
-void GameGrid::BrowseDirectory(int dir_index) {
-    if (dir_index >= 0 && dir_index < UISettings::values.game_dirs.size()) {
-        SetBrowsedDirectory(dir_index);
-    }
-}
-
-void GameGrid::keyPressEvent(QKeyEvent* event) {
-    if (event->key() == Qt::Key_Escape && browsed_dir >= 0) {
-        SetBrowsedDirectory(-1);
-        return;
-    }
-    QListView::keyPressEvent(event);
+void GameGrid::paintEvent(QPaintEvent* event) {
+    QPaintEvent reach(event->rect().adjusted(-GameCard::HitShift, -GameCard::HitShift, 0, 0));
+    QListView::paintEvent(&reach);
 }
 
 void GameGrid::resizeEvent(QResizeEvent* event) {
     QListView::resizeEvent(event);
-    UpdateNavigationBarGeometry();
+    UpdateIconSize();
+    ClipUnderHeader();
 }
 
-void GameGrid::UpdateNavigationBarGeometry() {
-    const int frame = frameWidth();
-    navigation_bar->setGeometry(frame, frame, std::max(0, width() - 2 * frame), 44);
-    navigation_bar->raise();
+void GameGrid::scrollContentsBy(int dx, int dy) {
+    QListView::scrollContentsBy(dx, dy);
+    ClipUnderHeader();
 }
 
-void GameGrid::UpdateIconSize() {
-    const u32 icon_size = UISettings::values.game_cover_size.GetValue();
-
-    int named_height_margin = 24;
-    // The card hugs the icon; the title wraps to the icon's width, so extra width is only
-    // needed for the "no icon" case. Leftover row space becomes the gap between cards.
-    int widthMargin = 24;
-
-    switch (icon_size) {
-    case 128:
-    case 160:
-        named_height_margin = 65;
-        break;
-    case 0:
-        named_height_margin = 120;
-        widthMargin = 96;
-        break;
-
-    case 44:
-    case 64:
-        named_height_margin = 77;
-        break;
-    case 32:
-    case 256:
-        named_height_margin = 81;
-        break;
+// Once scrolled, tiles stop at the header's bottom edge instead of sliding under its text; at the
+// top the first row's glow still reaches up under the header.
+void GameGrid::ClipUnderHeader() {
+    if (mode != Mode::Grid) {
+        return;
     }
-
-    const bool show_game_name = UISettings::values.show_game_name.GetValue();
-    const int height_margin = show_game_name ? named_height_margin : 24;
-    const int folder_label_extra_height =
-        show_game_name ? 0 : std::max(0, named_height_margin - height_margin);
-
-    const int view_width = viewport()->width();
-
-    const double spacing = 0.01;
-    const int min_item_width = icon_size + widthMargin;
-
-    int columns = std::max(1, (view_width - 16) / min_item_width);
-    int stretched_width = ((view_width) - (spacing * (columns - 1))) / columns;
-
-    const QSize grid_size(stretched_width, icon_size + height_margin);
-    if (m_cell_size != grid_size || m_folder_label_extra_height != folder_label_extra_height ||
-        m_columns != columns) {
-        setUpdatesEnabled(false);
-
-        setGridSize(QSize{});
-        m_gameCard->setSize(grid_size, grid_size, stretched_width - min_item_width, columns,
-                            folder_label_extra_height);
-        m_cell_size = grid_size;
-        m_folder_label_extra_height = folder_label_extra_height;
-        m_columns = columns;
-
-        setUpdatesEnabled(true);
-    }
+    const int top = std::min(verticalOffset(), HeaderOverlap);
+    viewport()->setMask(QRegion(0, top, viewport()->width(), viewport()->height() - top));
 }
 
-QModelIndex GameGrid::indexAt(const QPoint& point) const {
-    QModelIndex index = QListView::indexAt(point);
-    if (!index.isValid())
-        return {};
-    if (m_gameCard && !m_gameCard->hitTest(point, index, this, visualRect(index)))
-        return {};
-    return index;
+void GameGrid::mousePressEvent(QMouseEvent* event) {
+    const auto index = indexAt(event->pos());
+    if (event->button() == Qt::LeftButton && index.isValid() &&
+        m_gameCard->PlayRect(visualRect(index)).contains(event->pos())) {
+        pending_play = index;
+    }
+    QListView::mousePressEvent(event);
+}
+
+void GameGrid::mouseReleaseEvent(QMouseEvent* event) {
+    const QModelIndex index = pending_play;
+    pending_play = QModelIndex{};
+    QListView::mouseReleaseEvent(event);
+    if (event->button() == Qt::LeftButton && index.isValid() && index == indexAt(event->pos()) &&
+        m_gameCard->PlayRect(visualRect(index)).contains(event->pos())) {
+        emit PlayRequested(index);
+    }
 }

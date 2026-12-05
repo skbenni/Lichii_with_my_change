@@ -362,6 +362,7 @@ struct Values {
     SwitchableSetting<u32> vulkan_device{linkage, 0, "vulkan_device", Category::Renderer, Specialization::RuntimeList};
 
     // Graphics Settings
+    void UpdateRescalingInfo(u64 program_id);
     ResolutionScalingInfo resolution_info{};
     SwitchableSetting<ResolutionSetup> resolution_setup{linkage, ResolutionSetup::Res1X,
                                                         "resolution_setup", Category::Renderer};
@@ -875,6 +876,8 @@ struct Values {
     Setting<bool> renderer_debug{linkage, false, "debug", Category::RendererDebug};
     Setting<bool> renderer_shader_feedback{linkage, false, "shader_feedback",
                                            Category::RendererDebug};
+    Setting<bool> use_graphics_pipeline_library{linkage, false, "use_graphics_pipeline_library",
+                                               Category::RendererDebug};
     Setting<bool> enable_nsight_aftermath{linkage, false, "nsight_aftermath",
                                           Category::RendererDebug};
     Setting<bool> disable_shader_loop_safety_checks{
@@ -992,6 +995,7 @@ struct Values {
     Setting<u8, true> mouse_panning_sensitivity{
                                                 linkage, 50, 1, 100, "mouse_panning_sensitivity", Category::Controls};
     Setting<bool> mouse_enabled{linkage, false, "mouse_enabled", Category::Controls};
+    Setting<bool> joycon2_mouse_left{linkage, false, "joycon2_mouse_left", Category::Controls};
 
     Setting<u8, true> mouse_panning_x_sensitivity{
                                                   linkage, 50, 1, 100, "mouse_panning_x_sensitivity", Category::Controls};
@@ -1201,6 +1205,12 @@ bool IsFastmemEnabled();
 void SetNceEnabled(bool enabled);
 bool IsNceEnabled();
 
+// A GDB stub port given on the command line: enables the stub for this run without changing
+// the saved use_gdbstub and gdbstub_port.
+void SetGdbStubLaunchPort(u16 port);
+bool IsGdbStubEnabled();
+u16 GdbStubPort();
+
 void SetCurrentProgramID(u64 program_id);
 u64 GetCurrentProgramID();
 
@@ -1225,18 +1235,25 @@ bool IsDockedMode();
 float Volume();
 
 // speed limit ops
+constexpr u32 OnlineFrameRate = 60;
+bool OnlineSpeedLocked();
+bool SpeedLimitEnabled();
 u16 SpeedLimit();
+void SetSpeedLimitEnabled(bool enabled);
 void SetSpeedMode(const SpeedMode &mode);
 void ToggleStandardMode();
 void ToggleTurboMode();
 void ToggleSlowMode();
+CpuClock GuestCpuClock();
+bool SyncCoreSpeedEnabled();
+FramePacingMode HostFramePacingMode();
 
 std::string GetTimeZoneString(TimeZone time_zone);
 
 void LogSettings();
 
 void TranslateResolutionInfo(ResolutionSetup setup, ResolutionScalingInfo& info);
-void UpdateRescalingInfo();
+bool ResolutionScaleLockedTo1X(u64 program_id);
 
 // Restore the global state of all applicable settings in the Values struct
 void RestoreGlobalState(bool is_powered_on);

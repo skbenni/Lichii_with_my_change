@@ -1,509 +1,448 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SPDX-License-Identifier: GPL-2.0-or-later
-
-#include <algorithm>
-#include <QBuffer>
-#include <QByteArray>
-#include <QColor>
-#include <QGraphicsOpacityEffect>
-#include <QHideEvent>
-#include <QIODevice>
-#include <QImage>
-#include <QApplication>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPoint>
-#include <QPixmap>
-#include <QPropertyAnimation>
-#include <QVariantAnimation>
-#include <QPushButton>
-#include <QShowEvent>
-#include <QStyleOption>
-#include "common/container/unordered_map.h"
-#include "core/frontend/framebuffer_layout.h"
-#include "core/loader/loader.h"
-#include "ui_loading_screen.h"
-#include "video_core/rasterizer_interface.h"
-#include "video_core/shader_warm/shader_warm_builder.h"
-#include "lichii/game/game_card.h"
 #include "lichii/loading_screen.h"
 
-// Mingw seems to not have QMovie at all. If QMovie is missing then use a single frame instead of an
-// showing the full animation
-#if !LICHII_QT_MOVIE_MISSING
-#include <QImageReader>
-#include <QMovie>
-#include <QSize>
-#endif
+#include <algorithm>
+#include <array>
+#include <QAbstractButton>
+#include <QAction>
+#include <QLinearGradient>
+#include <QLocale>
+#include <QPainter>
 
-constexpr char PROGRESSBAR_STYLE_PREPARE[] = R"(
-QProgressBar {
-  background-color: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  min-height: 14px;
-  max-height: 14px;
-}
-QProgressBar::chunk {
-  background-color: #a6a8ab;
-  border-radius: 5px;
-})";
-
-constexpr char PROGRESSBAR_STYLE_BUILD[] = R"(
-QProgressBar {
-  background-color: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  min-height: 14px;
-  max-height: 14px;
-}
-QProgressBar::chunk {
-  background-color: #a6a8ab;
-  border-radius: 5px;
-})";
-
-constexpr char SKIP_BUTTON_STYLE[] = R"(
-QPushButton {
-  background-color: black;
-  color: white;
-  border: 2px solid white;
-  border-radius: 6px;
-  padding: 6px 24px;
-  font: 12pt "Arial";
-}
-QPushButton:disabled {
-  color: gray;
-  border-color: gray;
-})";
-
-constexpr char PROGRESSBAR_STYLE_COMPLETE[] = R"(
-QProgressBar {
-  background-color: rgba(88, 160, 112, 0.12);
-  border: 1px solid rgba(88, 160, 112, 0.28);
-  border-radius: 6px;
-  min-height: 14px;
-  max-height: 14px;
-}
-QProgressBar::chunk {
-  background-color: #58a070;
-  border-radius: 5px;
-})";
+#include "common/settings.h"
+#include "core/frontend/framebuffer_layout.h"
+#include "core/loader/loader.h"
+#include "lichii/spotlight/dither.h"
+#include "lichii/spotlight/hero_art.h"
+#include "lichii/spotlight/theme.h"
+#include "lichii/spotlight/widgets.h"
+#include "qt_common/util/game.h"
+#include "video_core/rasterizer_interface.h"
+#include "video_core/shader_warm/shader_warm_builder.h"
 
 namespace {
 
-QColor SampleLogoColor(const QImage& image, int begin, int end) {
-    if (image.isNull()) {
-        return QColor(64, 68, 76);
+using VideoCore::LoadCallbackStage;
+using namespace Spotlight;
+
+QColor Secondary() {
+    return Color::TextSoft();
+}
+
+class LoadingButton final : public QAbstractButton {
+public:
+    LoadingButton(const QString& text, QString icon, bool accent_, QWidget* parent)
+        : QAbstractButton(parent), icon_name(std::move(icon)), accent(accent_) {
+        setText(text);
+        setFixedHeight(42);
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::TabFocus);
     }
 
-    const QImage sample = image.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation)
-                              .convertToFormat(QImage::Format_ARGB32);
-    qreal red = 0;
-    qreal green = 0;
-    qreal blue = 0;
-    qreal weight_total = 0;
-    const int start_x = sample.width() * begin / 100;
-    const int end_x = sample.width() * end / 100;
+    void SetHint(QString text) {
+        hint = std::move(text);
+        resize(sizeHint());
+        update();
+    }
 
-    for (int y = 0; y < sample.height(); ++y) {
-        for (int x = start_x; x < end_x; ++x) {
-            const QColor color = sample.pixelColor(x, y);
-            if (color.alpha() < 64 || color.saturationF() < 0.18 || color.lightnessF() < 0.08 ||
-                color.lightnessF() > 0.9) {
-                continue;
-            }
-            const qreal weight = color.saturationF();
-            red += color.redF() * weight;
-            green += color.greenF() * weight;
-            blue += color.blueF() * weight;
-            weight_total += weight;
+    QSize sizeHint() const override {
+        int width = 18 + 16 + 8 + QFontMetrics(Font(14, 600)).horizontalAdvance(text()) + 18;
+        if (!hint.isEmpty()) {
+            width += 8 + QFontMetrics(Font(12)).horizontalAdvance(hint);
+        }
+        return {width, 42};
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const bool hovered = underMouse() || isDown();
+        QColor fill = accent ? (hovered ? Color::AccentLight() : Color::Accent())
+                             : Color::Ink(hovered ? 0x33 : 0x24);
+        QColor ink = accent ? Color::OnAccent() : Color::Text();
+        if (!isEnabled()) {
+            fill.setAlphaF(fill.alphaF() * 0.4f);
+            ink.setAlphaF(0.45f);
+        }
+        painter.setPen(hasFocus() ? QPen(Color::Text()) : Qt::NoPen);
+        painter.setBrush(fill);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 21, 21);
+        painter.drawPixmap(18, 13, IconPixmap(icon_name, 16, ink, devicePixelRatioF()));
+        painter.setFont(Font(14, 600));
+        painter.setPen(ink);
+        const int label = painter.fontMetrics().horizontalAdvance(text());
+        painter.drawText(QRect{42, 0, label + 1, height()}, Qt::AlignVCenter, text());
+        if (!hint.isEmpty()) {
+            painter.setFont(Font(12));
+            painter.setPen(Secondary());
+            painter.drawText(QRect{50 + label, 0, width() - 50 - label, height()}, Qt::AlignVCenter,
+                             hint);
         }
     }
 
-    if (weight_total == 0) {
-        return QColor(64, 68, 76);
+    void enterEvent(QEnterEvent*) override {
+        update();
     }
-    return QColor::fromRgbF(red / weight_total, green / weight_total, blue / weight_total);
-}
+    void leaveEvent(QEvent*) override {
+        update();
+    }
 
-/// Edge length of the game icon shown on the loading card.
-constexpr int GameIconSize = 132;
-/// How far the logo floats up and down, in pixels.
-constexpr int LogoFloatRange = 7;
-
-/// Scales the game icon to the card size with rounded corners, like the library tiles.
-QPixmap RoundedGameIcon(const QPixmap& icon) {
-    const qreal ratio = qApp->devicePixelRatio();
-    const int side = static_cast<int>(GameIconSize * ratio);
-    QPixmap rounded(side, side);
-    rounded.fill(Qt::transparent);
-    QPainter painter(&rounded);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    QPainterPath clip;
-    clip.addRoundedRect(QRectF(0, 0, side, side), 16 * ratio, 16 * ratio);
-    painter.setClipPath(clip);
-    painter.drawPixmap(QRect(0, 0, side, side),
-                       icon.scaled(side, side, Qt::KeepAspectRatioByExpanding,
-                                   Qt::SmoothTransformation));
-    painter.end();
-    rounded.setDevicePixelRatio(ratio);
-    return rounded;
-}
-
-QColor LiftLogoAccent(QColor color) {
-    return color.lightness() < 112 ? color.lighter(165) : color;
-}
-
-void SetLogoBackground(QWidget* widget, const QColor& left, const QColor& right) {
-    widget->setStyleSheet(
-        QStringLiteral(
-            "QWidget#LoadingScreen { background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1, "
-            "stop:0 #08090b, stop:0.34 rgba(%1, %2, %3, 86), "
-            "stop:0.68 rgba(%4, %5, %6, 68), stop:1 #08090b); } "
-            "QWidget#fade_parent { background-color: transparent; }")
-            .arg(left.red())
-            .arg(left.green())
-            .arg(left.blue())
-            .arg(right.red())
-            .arg(right.green())
-            .arg(right.blue()));
-}
-
-void SetLogoBackground(QWidget* widget, const QPixmap& logo) {
-    const QImage image = logo.toImage();
-    SetLogoBackground(widget, LiftLogoAccent(SampleLogoColor(image, 0, 50)),
-                      LiftLogoAccent(SampleLogoColor(image, 50, 100)));
-}
+private:
+    QString icon_name;
+    QString hint;
+    bool accent;
+};
 
 } // namespace
 
-LoadingScreen::LoadingScreen(QWidget* parent)
-    : QWidget(parent), ui(std::make_unique<Ui::LoadingScreen>()),
-      previous_stage(VideoCore::LoadCallbackStage::Complete) {
-    ui->setupUi(this);
+LoadingScreen::LoadingScreen(QWidget* parent) : QWidget(parent), stage(LoadCallbackStage::Prepare) {
     setMinimumSize(Layout::MinimumSize::Width, Layout::MinimumSize::Height);
-    ui->stage->setTextFormat(Qt::PlainText);
-    ui->logo->setMinimumSize(100, 100);
-    ui->logo->setMaximumSize(360, GameIconSize + LogoFloatRange);
-    auto value_size_policy = ui->value->sizePolicy();
-    value_size_policy.setRetainSizeWhenHidden(true);
-    ui->value->setSizePolicy(value_size_policy);
-    ui->value->setMinimumHeight(20);
 
-    // No graphics effect on the logo: fade_parent already has an opacity effect, and a child with
-    // its own effect inside it is not painted at all.
-    // The logo floats by moving its pixmap inside the label through the contents margins. Moving
-    // the label itself fought the card layout and left it off center after a resize.
-    logo_float_animation = std::make_unique<QVariantAnimation>();
-    logo_float_animation->setDuration(4200);
-    logo_float_animation->setLoopCount(-1);
-    logo_float_animation->setEasingCurve(QEasingCurve::InOutSine);
-    logo_float_animation->setStartValue(0);
-    logo_float_animation->setKeyValueAt(0.5, LogoFloatRange);
-    logo_float_animation->setEndValue(0);
-    connect(logo_float_animation.get(), &QVariantAnimation::valueChanged, this,
-            [this](const QVariant& value) {
-                const int lift = value.toInt();
-                ui->logo->setContentsMargins(0, LogoFloatRange - lift, 0, lift);
-            });
-    ui->logo->setContentsMargins(0, LogoFloatRange, 0, 0);
+    repaint.setSingleShot(true);
+    repaint.setInterval(33);
+    connect(&repaint, &QTimer::timeout, this, qOverload<>(&QWidget::update));
+    backdrop_settle.setSingleShot(true);
+    backdrop_settle.setInterval(DitheredBackdrop::SettleDelay);
+    connect(&backdrop_settle, &QTimer::timeout, this, [this] {
+        UpdateBackdrop();
+        update();
+    });
 
-    // Fade the content layer to reveal the logo-tinted background behind it.
-    opacity_effect = new QGraphicsOpacityEffect(this);
-    opacity_effect->setOpacity(1);
-    ui->fade_parent->setGraphicsEffect(opacity_effect);
-    fadeout_animation = std::make_unique<QPropertyAnimation>(opacity_effect, "opacity");
-    fadeout_animation->setDuration(500);
-    fadeout_animation->setStartValue(1);
-    fadeout_animation->setEndValue(0);
-    fadeout_animation->setEasingCurve(QEasingCurve::OutBack);
-
-    // After the fade completes, hide the widget and reset the opacity
-    connect(fadeout_animation.get(), &QPropertyAnimation::finished, [this] {
+    fade.setDuration(Motion::Fade);
+    fade.setStartValue(1.0);
+    fade.setEndValue(0.0);
+    fade.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&fade, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+    connect(&HeroArt::Instance(), &HeroArt::Ready, this, [this](u64 id) {
+        if (id == program_id) {
+            hero_art = HeroArt::Instance().Image(id);
+            UpdateBackdrop();
+            update();
+        }
+    });
+    connect(&fade, &QVariantAnimation::finished, this, [this] {
         hide();
-        opacity_effect->setOpacity(1);
         emit Hidden();
     });
-    connect(this, &LoadingScreen::LoadProgress, this, &LoadingScreen::OnLoadProgress,
-            Qt::QueuedConnection);
 
-    // Shown while shaders are precached: starts the game without waiting for the rest.
-    skip_button = new QPushButton(tr("Skip"), this);
-    skip_button->setStyleSheet(QString::fromUtf8(SKIP_BUTTON_STYLE));
-    skip_button->setToolTip(tr("Start the game now. The shaders not precached yet are precached "
-                               "on a later launch."));
-    skip_button->hide();
-    ui->verticalLayout->insertWidget(2, skip_button, 0, Qt::AlignHCenter | Qt::AlignTop);
-    connect(skip_button, &QPushButton::clicked, this, [this] {
+    auto* skip = new LoadingButton(tr("Start anyway"), QStringLiteral("play-fill"), true, this);
+    skip->setToolTip(tr("Start anyway: starts the game now. Shaders not precached yet are "
+                        "precached on a later launch."));
+    skip->hide();
+    skip_button = skip;
+    connect(skip_button, &QAbstractButton::clicked, this, [this] {
         VideoCommon::ShaderWarm::RequestSkipWarm();
         skip_button->setEnabled(false);
     });
-    qRegisterMetaType<VideoCore::LoadCallbackStage>();
 
-    stage_translations = {
-        {VideoCore::LoadCallbackStage::Prepare, tr("Preparing")},
-        {VideoCore::LoadCallbackStage::Build, tr("Loading Shaders")},
-        {VideoCore::LoadCallbackStage::Complete, tr("Starting Game")},
-        {VideoCore::LoadCallbackStage::Warm, tr("Precaching shaders %1 / %2")},
-    };
-    progressbar_style = {
-        {VideoCore::LoadCallbackStage::Prepare, PROGRESSBAR_STYLE_PREPARE},
-        {VideoCore::LoadCallbackStage::Build, PROGRESSBAR_STYLE_BUILD},
-        {VideoCore::LoadCallbackStage::Complete, PROGRESSBAR_STYLE_COMPLETE},
-        {VideoCore::LoadCallbackStage::Warm, PROGRESSBAR_STYLE_BUILD},
-    };
+    cancel_button = new LoadingButton(tr("Cancel"), QStringLiteral("x"), false, this);
+    cancel_button->hide();
 }
 
 LoadingScreen::~LoadingScreen() = default;
 
-LoadingScreen::Snapshot LoadingScreen::SnapshotLoader(Loader::AppLoader& loader) {
-    Snapshot snapshot;
-    std::vector<u8> buffer;
-    if (loader.ReadIcon(buffer) == Loader::ResultStatus::Success) {
-        snapshot.icon = buffer;
-    }
-    buffer.clear();
-    if (loader.ReadBanner(buffer) == Loader::ResultStatus::Success) {
-        snapshot.banner = buffer;
-        buffer.clear();
-    }
-
-    std::string title;
-    if (loader.ReadTitle(title) != Loader::ResultStatus::Success) {
-        title.clear();
-    }
-    snapshot.title = QString::fromStdString(title);
-    return snapshot;
+void LoadingScreen::SetCancelAction(QAction* action) {
+    cancel_action = action;
+    const auto update_cancel = [this] {
+        static_cast<LoadingButton*>(cancel_button)->SetHint(KeyText(cancel_action->shortcut()));
+        cancel_button->setVisible(cancel_action->isEnabled() &&
+                                  fade.state() != QAbstractAnimation::Running);
+        LayoutButtons();
+    };
+    connect(action, &QAction::changed, this, update_cancel);
+    connect(cancel_button, &QAbstractButton::clicked, action, &QAction::trigger);
+    update_cancel();
 }
 
-void LoadingScreen::ResetDisplay() {
-    // A fade that is still running would otherwise hide the screen that is being prepared.
-    fadeout_animation->stop();
-    opacity_effect->setOpacity(1);
-    logo_float_animation->stop();
-    ui->logo->setContentsMargins(0, LogoFloatRange, 0, 0);
-    ui->banner->clear();
-    ui->logo->clear();
-    ui->logo->setWordWrap(false);
-    ui->logo->setStyleSheet(QStringLiteral("QLabel#logo { background-color: transparent; }"));
-    ui->stage->clear();
-    ui->value->clear();
-    ui->logo->setVisible(false);
-    skip_button->hide();
-    SetLogoBackground(this, QPixmap{});
-    Clear();
-    previous_total = 0;
-    previous_stage = VideoCore::LoadCallbackStage::Complete;
-}
-
-void LoadingScreen::ApplyArtwork(const Snapshot& snapshot) {
-    QColor logo_accent{166, 168, 171};
-    bool logo_loaded = false;
-    if (!snapshot.icon.empty()) {
-        QPixmap icon;
-        icon.loadFromData(snapshot.icon.data(), static_cast<uint>(snapshot.icon.size()));
-        if (!icon.isNull()) {
-            ui->logo->setPixmap(RoundedGameIcon(icon));
-            ui->logo->setVisible(true);
-            SetLogoBackground(this, icon);
-            logo_loaded = true;
+void LoadingScreen::Prepare(Loader::AppLoader& loader, QString game_title, QString game_version) {
+    fade.stop();
+    icon = {};
+    precompile_requested = false;
+    u64 title_id = 0;
+    if (loader.ReadProgramId(title_id) == Loader::ResultStatus::Success && title_id != 0) {
+        const auto image = QtCommon::Game::ReadCustomArtwork(title_id);
+        if (!image.empty()) {
+            icon.loadFromData(image.data(), static_cast<uint>(image.size()));
         }
-    }
-    if (!snapshot.banner.empty()) {
-#ifdef LICHII_QT_MOVIE_MISSING
-        QPixmap map;
-        map.loadFromData(snapshot.banner.data(), static_cast<uint>(snapshot.banner.size()));
-        ui->banner->setPixmap(map.scaled(360, 140, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-#else
-        backing_mem = std::make_unique<QByteArray>(
-            reinterpret_cast<const char*>(snapshot.banner.data()),
-            static_cast<int>(snapshot.banner.size()));
-        backing_buf = std::make_unique<QBuffer>(backing_mem.get());
-        backing_buf->open(QIODevice::ReadOnly);
-        QImageReader reader(backing_buf.get());
-        const QSize banner_size = reader.size();
-        backing_buf->seek(0);
-        animation = std::make_unique<QMovie>(backing_buf.get(), QByteArray());
-        if (banner_size.isValid() && !banner_size.isEmpty()) {
-            animation->setScaledSize(banner_size.scaled(360, 140, Qt::KeepAspectRatio));
+        if (game_title.isEmpty()) {
+            game_title = QString::fromStdString(QtCommon::Game::ReadCustomTitle(title_id));
         }
-        animation->start();
-        ui->banner->setMovie(animation.get());
-#endif
+        precompile_requested = VideoCommon::ShaderWarm::WarmRequested(
+            VideoCommon::ShaderWarm::ComputeWarmPath(title_id));
     }
-    game_title = snapshot.title;
-
-    if (!logo_loaded) {
-        const QPixmap fallback = GameListFallbackIcon(GameIconSize);
-        if (!fallback.isNull()) {
-            ui->logo->setPixmap(RoundedGameIcon(fallback));
-            logo_accent = LiftLogoAccent(SampleLogoColor(fallback.toImage(), 0, 100));
-        } else {
-            const QString wordmark = game_title.isEmpty() ? tr("Lichii") : game_title;
-            ui->logo->setTextFormat(Qt::PlainText);
-            ui->logo->setText(wordmark);
-            ui->logo->setWordWrap(true);
-            ui->logo->setStyleSheet(
-                QStringLiteral("QLabel#logo { background-color: transparent; color: %1; "
-                               "font-size: 25px; font-weight: 600; letter-spacing: 1px; }")
-                    .arg(logo_accent.name()));
-        }
-        ui->logo->setVisible(true);
-        SetLogoBackground(this, logo_accent, logo_accent);
+    std::vector<u8> image;
+    if (icon.isNull() && loader.ReadIcon(image) == Loader::ResultStatus::Success) {
+        icon.loadFromData(image.data(), static_cast<uint>(image.size()));
     }
-}
-
-LoadingScreen::Snapshot LoadingScreen::Prepare(Loader::AppLoader& loader) {
-    Snapshot snapshot = SnapshotLoader(loader);
-    Prepare(snapshot);
-    return snapshot;
-}
-
-void LoadingScreen::Prepare(const Snapshot& snapshot) {
-    ResetDisplay();
-    ApplyArtwork(snapshot);
-
-    slow_shader_compile_start = false;
-    OnLoadProgress(VideoCore::LoadCallbackStage::Prepare, 0, 0);
-}
-
-void LoadingScreen::PrepareClosing(const Snapshot& snapshot) {
-    fadeout_animation->stop();
-    opacity_effect->setOpacity(1);
-    ResetDisplay();
-    closing_screen = true;
-    ApplyArtwork(snapshot);
-    ui->stage->setText(game_title.isEmpty() ? tr("Closing software…")
-                                            : tr("Closing %1…").arg(game_title));
-    ui->value->clear();
-    ui->value->hide();
-    ui->progress_bar->setRange(0, 0);
-}
-
-void LoadingScreen::OnLoadComplete() {
-    if (closing_screen) {
-        return;
+    if (game_title.isEmpty()) {
+        std::string metadata;
+        loader.ReadTitle(metadata);
+        game_title = QString::fromStdString(metadata);
     }
-    fadeout_animation->start(QPropertyAnimation::KeepWhenStopped);
-}
-
-void LoadingScreen::OnLoadProgress(VideoCore::LoadCallbackStage stage, std::size_t value,
-                                   std::size_t total) {
-    if (closing_screen) {
-        return;
+    if (game_version.isEmpty()) {
+        std::string metadata;
+        loader.ReadDisplayVersion(metadata);
+        game_version = QString::fromStdString(metadata);
     }
-    using namespace std::chrono;
-    const auto now = steady_clock::now();
-    if (stage != previous_stage) {
-        ui->progress_bar->setStyleSheet(QString::fromUtf8(progressbar_style[stage]));
-        if (stage == VideoCore::LoadCallbackStage::Prepare) {
-            ui->progress_bar->setRange(0, 0);
-            ui->progress_bar->show();
-        } else if (stage == VideoCore::LoadCallbackStage::Build) {
-            ui->progress_bar->setRange(0, std::max<int>(1, static_cast<int>(total)));
-            ui->progress_bar->show();
-        } else {
-            ui->progress_bar->setRange(0, 0);
-            ui->progress_bar->show();
-        }
-        skip_button->setVisible(stage == VideoCore::LoadCallbackStage::Warm);
-        skip_button->setEnabled(true);
-        previous_stage = stage;
-        slow_shader_compile_start = false;
-    }
-    if (stage == VideoCore::LoadCallbackStage::Build && total != previous_total) {
-        ui->progress_bar->setMaximum(std::max<int>(1, static_cast<int>(total)));
-        previous_total = total;
-    }
-
-    QString estimate;
-    if (stage == VideoCore::LoadCallbackStage::Build ||
-        stage == VideoCore::LoadCallbackStage::Warm) {
-        if (now - previous_time > milliseconds{50} || slow_shader_compile_start) {
-            if (!slow_shader_compile_start) {
-                slow_shader_start = now;
-                slow_shader_compile_start = true;
-                slow_shader_first_value = value;
-            }
-            const auto diff = duration_cast<milliseconds>(now - slow_shader_start);
-            if (diff > seconds{1} && value > slow_shader_first_value && total > value) {
-                const auto eta_mseconds =
-                    static_cast<long>(static_cast<double>(total - slow_shader_first_value) /
-                                      (value - slow_shader_first_value) * diff.count());
-                // The +1000 ms bias rounds a partial second up, so the ETA never claims to be
-                // finished while the last shaders are still compiling.
-                const long remaining_mseconds = std::max<long>(eta_mseconds - diff.count() + 1000, 1000);
-                // Format as an elapsed duration, not a clock time: mm:ss wraps every hour.
-                const long seconds_total = remaining_mseconds / 1000;
-                estimate =
-                    tr("%1 remaining")
-                        .arg(seconds_total >= 3600
-                                 ? QStringLiteral("%1:%2:%3")
-                                       .arg(seconds_total / 3600)
-                                       .arg((seconds_total % 3600) / 60, 2, 10, QLatin1Char('0'))
-                                       .arg(seconds_total % 60, 2, 10, QLatin1Char('0'))
-                                 : QStringLiteral("%1:%2")
-                                       .arg(seconds_total / 60, 2, 10, QLatin1Char('0'))
-                                       .arg(seconds_total % 60, 2, 10, QLatin1Char('0')));
-            }
-        }
-    } else if (stage == VideoCore::LoadCallbackStage::Prepare) {
-        estimate = tr("Setting up emulation session");
-    } else if (stage == VideoCore::LoadCallbackStage::Complete) {
-        estimate = tr("Finalizing launch");
-    }
-
-    QString stage_text = stage_translations[stage];
-    if (stage == VideoCore::LoadCallbackStage::Build) {
-        stage_text = tr("Loading Shaders (%1 / %2)")
-                         .arg(static_cast<int>(value))
-                         .arg(static_cast<int>(total));
-    } else if (stage == VideoCore::LoadCallbackStage::Warm) {
-        stage_text =
-            stage_text.arg(static_cast<qulonglong>(value)).arg(static_cast<qulonglong>(total));
-    } else if (stage == VideoCore::LoadCallbackStage::Complete && !game_title.isEmpty()) {
-        stage_text = tr("Starting Game (%1)").arg(game_title);
-    }
-    ui->stage->setText(stage_text);
-    ui->value->setText(estimate);
-    ui->value->setVisible(!estimate.isEmpty());
-    if (stage == VideoCore::LoadCallbackStage::Build) {
-        ui->progress_bar->setValue(static_cast<int>(value));
-    }
-    previous_time = now;
-}
-
-void LoadingScreen::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);
-    if (ui->logo->isHidden()) {
-        return;
-    }
-
-    logo_float_animation->start();
-}
-
-void LoadingScreen::hideEvent(QHideEvent* event) {
-    logo_float_animation->stop();
-    ui->logo->setContentsMargins(0, LogoFloatRange, 0, 0);
-    QWidget::hideEvent(event);
-}
-
-void LoadingScreen::paintEvent(QPaintEvent* event) {
-    QStyleOption opt;
-    opt.initFrom(this);
-    QPainter p(this);
-    style()->drawPrimitive(QStyle::PE_Widget, &opt, &p, this);
-    QWidget::paintEvent(event);
+    program_id = 0;
+    loader.ReadProgramId(program_id);
+    HeroArt::Instance().Request(program_id, game_title);
+    hero_art = HeroArt::Instance().Image(program_id);
+    tint = HeroArt::Tint(icon);
+    title = game_title.isEmpty() ? tr("Starting game") : std::move(game_title);
+    version = game_version.isEmpty() ? QString{} : tr("v%1").arg(game_version);
+    switch2 = Settings::CurrentProgramIsSwitch2();
+    previous_time = {};
+    slow_shader_start = {};
+    UpdateBackdrop();
+    OnLoadProgress(LoadCallbackStage::Prepare, 0, 0);
 }
 
 void LoadingScreen::Clear() {
-    closing_screen = false;
-#ifndef LICHII_QT_MOVIE_MISSING
-    animation.reset();
-    backing_buf.reset();
-    backing_mem.reset();
-#endif
+    fade.stop();
+    repaint.stop();
+    backdrop_settle.stop();
+    icon = {};
+    art = {};
+    hero_art = {};
+    tint = {};
+    program_id = 0;
+    backdrop = {};
+    title.clear();
+    version.clear();
+}
+
+void LoadingScreen::OnLoadComplete() {
+    OnLoadProgress(LoadCallbackStage::Complete, 0, 0);
+    if (!isVisible()) {
+        return;
+    }
+    skip_button->hide();
+    cancel_button->hide();
+    fade.start();
+}
+
+void LoadingScreen::OnLoadProgress(LoadCallbackStage next, std::size_t value, std::size_t target) {
+    using namespace std::chrono;
+    const auto now = steady_clock::now();
+    const bool stage_changed = next != stage;
+    if (stage_changed) {
+        stage = next;
+        slow_shader_start = {};
+        skip_button->setVisible(stage == LoadCallbackStage::Warm);
+        skip_button->setEnabled(true);
+        LayoutButtons();
+    }
+    current = std::min(value, target);
+    total = target;
+    estimate.clear();
+    if (total != 0 && current < total) {
+        if (slow_shader_start == steady_clock::time_point{} &&
+            now - previous_time > milliseconds{50}) {
+            slow_shader_start = now;
+            slow_shader_first_value = current;
+        }
+        if (slow_shader_start != steady_clock::time_point{} && current > slow_shader_first_value) {
+            const auto elapsed = duration<double>(now - slow_shader_start).count();
+            if (elapsed > 1.0) {
+                const auto remaining = static_cast<qulonglong>(
+                    elapsed * static_cast<double>(total - current) /
+                        static_cast<double>(current - slow_shader_first_value) +
+                    1.0);
+                estimate = tr("Estimated Time %1:%2")
+                               .arg(remaining / 60, 2, 10, QLatin1Char('0'))
+                               .arg(remaining % 60, 2, 10, QLatin1Char('0'));
+            }
+        }
+    }
+    previous_time = now;
+    if (stage_changed) {
+        repaint.stop();
+        update();
+    } else if (!repaint.isActive()) {
+        repaint.start();
+    }
+}
+
+QRect LoadingScreen::ContentRect() const {
+    const int margin = std::min(64, width() / 18);
+    const int art_size = std::min(200, width() / 4);
+    const int gap = std::min(40, width() / 24);
+    const int top = std::clamp(height() * 170 / 800, 18, std::max(18, height() - 345));
+    return QRect{margin + art_size + gap, top, width() - 2 * margin - art_size - gap, art_size};
+}
+
+void LoadingScreen::LayoutButtons() {
+    const QRect content = ContentRect();
+    int x = content.left();
+    const int y = content.top() + 245;
+    for (auto* button : {skip_button, cancel_button}) {
+        if (!button->isHidden()) {
+            const QSize size = button->sizeHint();
+            button->setGeometry(QRect{QPoint{x, y}, size});
+            x += size.width() + 10;
+        }
+    }
+}
+
+void LoadingScreen::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (backdrop.isNull()) {
+        UpdateBackdrop();
+    } else {
+        backdrop_settle.start();
+    }
+    LayoutButtons();
+}
+
+void LoadingScreen::UpdateBackdrop() {
+    if (size().isEmpty()) {
+        return;
+    }
+    const qreal ratio = devicePixelRatioF();
+    const int art_size = ContentRect().height();
+    art = icon.isNull() ? QPixmap{}
+                        : icon.scaled(QSize{art_size, art_size} * ratio, Qt::KeepAspectRatio,
+                                      Qt::SmoothTransformation);
+    art.setDevicePixelRatio(ratio);
+
+    backdrop_settle.stop();
+    backdrop_scrim = Color::Scrim();
+    backdrop = QPixmap::fromImage(PaintDithered(size() * ratio, ratio, [this](QPainter& painter) {
+        painter.fillRect(rect(), Color::Scrim());
+        if (!hero_art.isNull()) {
+            HeroArt::Paint(painter, QRectF(rect()), hero_art);
+        } else if (tint.isValid()) {
+            painter.fillRect(rect(), tint);
+        }
+        auto shade = Color::Scrim();
+        QLinearGradient horizontal(0, 0, width(), 0);
+        shade.setAlpha(0xf5);
+        horizontal.setColorAt(0, shade);
+        shade.setAlpha(0xe0);
+        horizontal.setColorAt(0.4, shade);
+        shade.setAlpha(0x73);
+        horizontal.setColorAt(0.75, shade);
+        shade.setAlpha(0x8c);
+        horizontal.setColorAt(1, shade);
+        painter.fillRect(rect(), horizontal);
+        QLinearGradient vertical(0, 0, 0, height());
+        shade.setAlpha(0);
+        vertical.setColorAt(0.5, shade);
+        shade.setAlpha(0xf2);
+        vertical.setColorAt(1, shade);
+        painter.fillRect(rect(), vertical);
+    }));
+}
+
+void LoadingScreen::paintEvent(QPaintEvent*) {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    if (fade.state() == QAbstractAnimation::Running) {
+        painter.setOpacity(fade.currentValue().toReal());
+    }
+    if (!backdrop.isNull() &&
+        (backdrop.devicePixelRatio() != devicePixelRatioF() || backdrop_scrim != Color::Scrim())) {
+        UpdateBackdrop();
+    }
+    if (backdrop.isNull()) {
+        painter.fillRect(rect(), Color::Scrim());
+    } else if (backdrop_settle.isActive()) {
+        painter.drawPixmap(rect(), backdrop);
+    } else {
+        painter.drawPixmap(0, 0, backdrop);
+    }
+
+    const QRect content = ContentRect();
+    const int margin = std::min(64, width() / 18);
+    const int art_size = content.height();
+    PaintWholeIcon(painter, QRect{margin, content.top(), art_size, art_size}, art, 22);
+
+    painter.translate(content.topLeft());
+    const int available = content.width();
+    const auto draw_line = [&](QRectF area, const QString& text, const QFont& font,
+                               const QColor& color, Qt::Alignment alignment = Qt::AlignLeft) {
+        painter.setPen(color);
+        painter.setFont(font);
+        painter.drawText(area, alignment | Qt::AlignVCenter,
+                         painter.fontMetrics().elidedText(text, Qt::ElideRight, area.width()));
+        return painter.fontMetrics().horizontalAdvance(text);
+    };
+
+    const QString platform = switch2 ? tr("Switch 2") : tr("Switch 1");
+    const auto badge_font = Font(12, 600);
+    const int badge = QFontMetrics(badge_font).horizontalAdvance(platform) + 20;
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(switch2 ? Color::Accent() : Color::Control());
+    painter.drawRoundedRect(QRectF{0, 0, qreal(badge), 24}, 12, 12);
+    draw_line(QRectF{0, 0, qreal(badge), 24}, platform, badge_font,
+              switch2 ? Color::OnAccent() : Color::Text(), Qt::AlignHCenter);
+    draw_line(QRectF{qreal(badge + 8), 0, qreal(available - badge - 8), 24}, version, Font(13),
+              Secondary());
+    draw_line(QRectF{0, 30, qreal(available), 48}, title, DisplayFont(40), Color::Text());
+
+    const bool warm = stage == LoadCallbackStage::Warm;
+    const int active = stage == LoadCallbackStage::Prepare    ? 0
+                       : stage == LoadCallbackStage::Complete ? 2
+                                                              : 1;
+    const std::array steps{tr("Loading…"), warm ? tr("Precaching shaders") : tr("Loading Shaders"),
+                           tr("Launching…")};
+    for (int i = 0; i < static_cast<int>(steps.size()); ++i) {
+        const qreal y = 90 + 32 * i;
+        const QRectF marker{0, y + 4, 22, 22};
+        if (i < active) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(Color::Accent());
+            painter.drawEllipse(marker);
+            painter.drawPixmap(QPointF{4, y + 8},
+                               IconPixmap(u"check", 14, Color::OnAccent(), devicePixelRatioF()));
+        } else if (i == active) {
+            painter.setPen(QPen(Color::Accent(), 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawEllipse(marker.adjusted(1, 1, -1, -1));
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(Color::Accent());
+            painter.drawEllipse(marker.center(), 4, 4);
+        } else {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(Color::Ink(0x24));
+            painter.drawEllipse(marker);
+        }
+        const int label =
+            draw_line(QRectF{32, y, qreal(available - 32), 30}, steps[i],
+                      Font(14, i == active ? 600 : 500), i <= active ? Color::Text() : Secondary());
+        if (i == 1 && total > 0) {
+            draw_line(QRectF{qreal(42 + label), y, qreal(available - 42 - label), 30},
+                      tr("%1 / %2").arg(locale().toString(static_cast<qulonglong>(current)),
+                                        locale().toString(static_cast<qulonglong>(total))),
+                      Font(13), Secondary());
+        }
+    }
+
+    if (total > 0 || stage == LoadCallbackStage::Complete) {
+        const qreal track = std::min(440, available);
+        const qreal progress = total > 0 ? static_cast<qreal>(current) / total : 1.0;
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Color::Stroke());
+        painter.drawRoundedRect(QRectF{0, 196, track, 8}, 4, 4);
+        painter.setBrush(Color::Accent());
+        painter.drawRoundedRect(QRectF{0, 196, std::round(track * progress), 8}, 4, 4);
+        draw_line(QRectF{0, 212, 56, 17}, tr("%1%").arg(qRound(progress * 100)), Font(13, 700),
+                  Color::Text());
+        draw_line(QRectF{56, 212, track - 56, 17}, estimate, Font(13), Secondary(), Qt::AlignRight);
+    }
+
+    const QString note = !warm ? tr("First launch after a driver update takes longer")
+                         : precompile_requested
+                             ? tr("Precompile All Shaders is on for this game · right-click it "
+                                  "in the library to turn off")
+                             : tr("Precache Shaders is on in Graphics settings");
+    painter.drawPixmap(QPointF{0, 311}, IconPixmap(warm ? u"cpu" : u"info", 16, Color::TextSoft(),
+                                                   devicePixelRatioF()));
+    painter.setFont(Font(12));
+    painter.setPen(Secondary());
+    painter.drawText(QRect{24, 311, available - 24, 40}, Qt::TextWordWrap, note);
 }

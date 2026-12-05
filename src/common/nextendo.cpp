@@ -71,6 +71,25 @@ std::mutex api_mutex;
 std::string api_base{ApiBase};
 std::deque<std::chrono::steady_clock::time_point> recent_requests;
 std::atomic_bool sign_in_running{false};
+enum class GameOnlineMode { NoGame, Offline, Online };
+std::atomic<GameOnlineMode> game_online_mode{GameOnlineMode::NoGame};
+std::mutex game_connections_mutex;
+u64 game_generation{};
+std::size_t game_connection_count{};
+using GameClock = GameConnection::Clock;
+std::atomic<GameClock::duration::rep> game_lock_deadline{GameClock::duration::min().count()};
+auto game_latest_activity = GameClock::time_point::min();
+
+void PublishGameLock(GameClock::time_point now) {
+    const bool was_locked = GameSpeedLocked(now);
+    game_latest_activity = (std::max)(game_latest_activity, now);
+    const auto deadline = game_connection_count == 0 ? game_latest_activity + GameConnection::Grace
+                                                     : GameClock::time_point::max();
+    game_lock_deadline.store(deadline.time_since_epoch().count(), std::memory_order_relaxed);
+    if (!was_locked) {
+        LOG_INFO(Common, "Speed locked to 100% for online play");
+    }
+}
 // Taken after account_mutex when both are held.
 std::mutex social_mutex;
 std::unordered_map<Common::UUID, SocialCache> social_caches;
@@ -153,16 +172,24 @@ bool ScopeRejected(std::string_view error, std::string_view description) {
     return error != "access_denied" && (mentions_scope(error) || mentions_scope(description));
 }
 
-bool TokenScopeRejected(const httplib::Result& result) {
+// The refusal's error and description when the token exchange refused scopes, else nullopt.
+std::optional<std::string> TokenScopeRefusal(const httplib::Result& result) {
     if (!result || result->status == 200) {
-        return false;
+        return std::nullopt;
     }
     try {
         const auto json = nlohmann::json::parse(result->body);
-        return json.is_object() &&
-               ScopeRejected(StringField(json, "error"), StringField(json, "error_description"));
+        if (!json.is_object()) {
+            return std::nullopt;
+        }
+        const std::string error = StringField(json, "error");
+        const std::string description = StringField(json, "error_description");
+        if (!ScopeRejected(error, description)) {
+            return std::nullopt;
+        }
+        return fmt::format("{}: {}", error, description);
     } catch (...) {
-        return false;
+        return std::nullopt;
     }
 }
 
@@ -250,6 +277,36 @@ std::vector<std::string_view> ScopeWords(std::string_view scope) {
 bool HasScope(std::string_view granted, std::string_view scope) {
     const auto words = ScopeWords(granted);
     return std::ranges::find(words, scope) != words.end();
+}
+
+// What to ask for after nextendo.network refused some of requested: without the scopes the refusal
+// names (friends and presence go together), or with OnlineScopes only when it names none of them.
+// nullopt when nothing is left to leave out.
+std::optional<std::string> ScopesAfterRefusal(std::string_view requested,
+                                              std::string_view refusal) {
+    std::string text{refusal};
+    std::ranges::transform(text, text.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto named = [&text](std::string_view scope) {
+        return text.find(scope) != std::string::npos;
+    };
+    const bool social = named("friends") || named("presence");
+    std::vector<std::string_view> kept;
+    for (const auto scope : ScopeWords(requested)) {
+        const bool optional = !HasScope(OnlineScopes, scope);
+        const bool is_social = scope == "friends" || scope == "presence";
+        if (!optional || !(named(scope) || (is_social && social))) {
+            kept.push_back(scope);
+        }
+    }
+    if (kept.size() == ScopeWords(requested).size()) {
+        kept = ScopeWords(OnlineScopes);
+    }
+    std::string next = fmt::format("{}", fmt::join(kept, " "));
+    if (next == requested) {
+        return std::nullopt;
+    }
+    return next;
 }
 
 // Every request to nextendo.network goes through here, so they all share the per-minute budget.
@@ -784,7 +841,95 @@ bool TakeRequestSlot() {
 }
 
 bool OnlinePlayActive() {
-    return Settings::values.nextendo_enabled.GetValue();
+    const auto mode = game_online_mode.load(std::memory_order_relaxed);
+    return mode == GameOnlineMode::NoGame ? Settings::values.nextendo_enabled.GetValue()
+                                          : mode == GameOnlineMode::Online;
+}
+
+bool GameOnlineEnabled() {
+    return game_online_mode.load(std::memory_order_relaxed) == GameOnlineMode::Online;
+}
+
+GameOnlinePlay::GameOnlinePlay() {
+    const auto mode = Settings::values.nextendo_enabled.GetValue() ? GameOnlineMode::Online
+                                                                   : GameOnlineMode::Offline;
+    std::scoped_lock lock{game_connections_mutex};
+    ++game_generation;
+    game_online_mode.store(mode, std::memory_order_relaxed);
+}
+
+GameOnlinePlay::~GameOnlinePlay() {
+    std::scoped_lock lock{game_connections_mutex};
+    game_online_mode.store(GameOnlineMode::NoGame, std::memory_order_relaxed);
+    game_connection_count = 0;
+    game_latest_activity = GameClock::time_point::min();
+    game_lock_deadline.store(GameClock::duration::min().count(), std::memory_order_relaxed);
+}
+
+GameConnection::GameConnection() {
+    std::scoped_lock lock{game_connections_mutex};
+    generation = game_generation;
+}
+
+GameConnection::~GameConnection() {
+    Disconnect();
+}
+
+GameConnection::GameConnection(GameConnection&& other) noexcept {
+    std::scoped_lock lock{game_connections_mutex};
+    generation = std::exchange(other.generation, 0);
+    connected = std::exchange(other.connected, false);
+    peer = std::exchange(other.peer, false);
+    probe_pending = std::exchange(other.probe_pending, false);
+}
+
+void GameConnection::Connect(Clock::time_point now) {
+    std::scoped_lock lock{game_connections_mutex};
+    if (!GameOnlineEnabled() || generation != game_generation || connected) {
+        return;
+    }
+    connected = true;
+    ++game_connection_count;
+    PublishGameLock(now);
+}
+
+void GameConnection::Disconnect(Clock::time_point now) {
+    std::scoped_lock lock{game_connections_mutex};
+    if (std::exchange(connected, false) && generation == game_generation &&
+        GameOnlineEnabled()) {
+        --game_connection_count;
+        PublishGameLock(now);
+    }
+}
+
+void GameConnection::Datagram(bool provider, bool outgoing, Clock::time_point now) {
+    std::scoped_lock lock{game_connections_mutex};
+    if (!GameOnlineEnabled() || generation != game_generation) {
+        return;
+    }
+    const bool locked = GameSpeedLocked(now);
+    if (!provider && !peer && !(outgoing && locked)) {
+        return;
+    }
+    if (!outgoing) {
+        probe_pending = false;
+        PublishGameLock(now);
+    } else if (!locked && !probe_pending) {
+        probe_pending = true;
+        PublishGameLock(now);
+    }
+    peer = true;
+}
+
+bool GameSpeedLocked() {
+    const auto deadline = game_lock_deadline.load(std::memory_order_relaxed);
+    return deadline != GameClock::duration::min().count() &&
+           (deadline == GameClock::duration::max().count() ||
+            GameClock::now().time_since_epoch().count() < deadline);
+}
+
+bool GameSpeedLocked(GameClock::time_point now) {
+    return now.time_since_epoch().count() < game_lock_deadline.load(std::memory_order_relaxed);
 }
 
 void SetApiBaseForTests(std::string base) {
@@ -1006,6 +1151,29 @@ std::optional<OnlineStatus> ParseOnlineStatus(std::string_view body) {
     }
 }
 
+namespace {
+
+// The authorize page answers a scope the app may not use with an error page (HTTP 400) that never
+// comes back to the callback. Asks it for Scopes, then for OnlineScopes, and returns the first it
+// doesn't refuse. A page that can't be reached or answers anything else doesn't count as a refusal.
+// nullopt when it refuses both.
+std::optional<std::string> AllowedScopes(ApiClient& api, std::string_view client_id, u16 port) {
+    for (const std::string_view scope : {Scopes, OnlineScopes}) {
+        const std::string url = BuildAuthorizeUrl(client_id, "preflight", "preflight", port, scope);
+        const auto result = api.Get(std::string_view{url}.substr(ApiBase.size()), {});
+        std::string body = result ? result->body : std::string{};
+        std::ranges::transform(body, body.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (!result || result->status != 400 || body.find("scope") == std::string::npos) {
+            return std::string{scope};
+        }
+        LOG_WARNING(Common, "nextendo.network doesn't let this app use the scopes {}", scope);
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 SignInResult SignIn(std::string_view client_id, const Common::UUID& profile,
                     const std::function<void(const std::string&)>& open_url, std::stop_token stop) {
     SignInResult out;
@@ -1099,9 +1267,18 @@ SignInResult SignIn(std::string_view client_id, const Common::UUID& profile,
     server->wait_until_ready();
 
     ApiClient api{15};
-    // When nextendo.network refuses the social scopes for the app, signs in once more without
-    // them, so online play works whether the app offers them or not.
-    std::string_view scope = Scopes;
+    auto scope = AllowedScopes(api, client_id, callback_port);
+    if (stop.stop_requested()) {
+        out.error = "Sign-in was cancelled.";
+        return out;
+    }
+    if (!scope) {
+        out.error = "nextendo.network doesn't let Lichii sign in: the app may not use the scopes "
+                    "online play needs.";
+        return out;
+    }
+    // When nextendo.network refuses scopes for the app, signs in again without them, so online
+    // play works whether the app offers them or not.
     std::optional<TokenResponse> token;
     while (!token) {
         const auto pkce = MakePkce();
@@ -1115,7 +1292,7 @@ SignInResult SignIn(std::string_view client_id, const Common::UUID& profile,
             std::scoped_lock lock{mutex};
             state = std::move(*next_state);
             callback.reset();
-            url = BuildAuthorizeUrl(client_id, state, pkce->challenge, callback_port, scope);
+            url = BuildAuthorizeUrl(client_id, state, pkce->challenge, callback_port, *scope);
         }
         open_url(url);
         std::optional<Callback> answer;
@@ -1129,15 +1306,18 @@ SignInResult SignIn(std::string_view client_id, const Common::UUID& profile,
             out.error = stop.stop_requested() ? "Sign-in was cancelled." : "Sign-in timed out.";
             return out;
         }
-        const bool can_fall_back = scope == Scopes;
         if (!answer->error.empty()) {
-            if (!answer->scope_rejected || !can_fall_back) {
+            auto next =
+                answer->scope_rejected ? ScopesAfterRefusal(*scope, answer->error) : std::nullopt;
+            if (!next) {
                 out.error = answer->error;
                 return out;
             }
-            LOG_WARNING(Common, "nextendo.network refused friends and presence for this app; "
-                                "signing in without them");
-            scope = OnlineScopes;
+            LOG_WARNING(Common,
+                        "nextendo.network refused scopes for this app ({}); signing in "
+                        "with {}",
+                        answer->error, *next);
+            scope = std::move(*next);
             continue;
         }
         const httplib::Params form{
@@ -1146,11 +1326,15 @@ SignInResult SignIn(std::string_view client_id, const Common::UUID& profile,
             {"code_verifier", pkce->verifier},
         };
         const auto result = api.Post(TokenPath, BaseHeaders(client_id), form);
-        if (can_fall_back && TokenScopeRejected(result)) {
-            LOG_WARNING(Common, "nextendo.network refused the sign-in's friends and presence "
-                                "scopes; signing in without them");
-            scope = OnlineScopes;
-            continue;
+        if (const auto refusal = TokenScopeRefusal(result)) {
+            if (auto next = ScopesAfterRefusal(*scope, *refusal)) {
+                LOG_WARNING(Common,
+                            "nextendo.network refused the sign-in's scopes ({}); signing "
+                            "in with {}",
+                            *refusal, *next);
+                scope = std::move(*next);
+                continue;
+            }
         }
         token = ReadReply(result, "sign-in", out.error);
         if (!token) {
@@ -1167,7 +1351,7 @@ SignInResult SignIn(std::string_view client_id, const Common::UUID& profile,
     ApplyTokens(account, *token);
     // RFC 6749 5.1: the reply leaves the scope out when it grants the one asked for.
     if (account.scope.empty()) {
-        account.scope = scope;
+        account.scope = *scope;
     }
     account.social_unavailable = !HasSocialScopes(account);
     if (account.nex_token.empty() &&
@@ -1352,6 +1536,10 @@ SignOutReason KeepSessionAlive(std::string_view client_id, const Common::UUID& p
 
 bool HasSocialScopes(const Account& account) {
     return HasScope(account.scope, "friends") && HasScope(account.scope, "presence");
+}
+
+bool HasGrantedScope(const Account& account, std::string_view scope) {
+    return HasScope(account.scope, scope);
 }
 
 std::optional<FriendList> ParseFriendList(std::string_view body) {
@@ -1563,6 +1751,159 @@ std::optional<ProfilePull> PullProfile(std::string_view client_id, const UUID& p
     last_hash = hash;
     pull.avatar = std::move(result->body);
     return pull;
+}
+
+namespace {
+
+u64 ReadTitleId(const nlohmann::json& value) {
+    if (!value.is_string()) {
+        return 0;
+    }
+    const auto& text = value.get_ref<const std::string&>();
+    u64 id = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id, 16);
+    return error == std::errc{} && end == text.data() + text.size() ? id : 0;
+}
+
+std::vector<u64> ReadTitleIds(const nlohmann::json& object, const char* key) {
+    std::vector<u64> titles;
+    const auto it = object.find(key);
+    if (it == object.end() || !it->is_array()) {
+        return titles;
+    }
+    for (const auto& entry : *it) {
+        if (const u64 id = ReadTitleId(entry); id != 0) {
+            titles.push_back(id);
+        }
+    }
+    return titles;
+}
+
+u32 ReadCount(const nlohmann::json& value) {
+    return value.is_number_unsigned() ? static_cast<u32>(value.get<u64>()) : 0;
+}
+
+} // namespace
+
+std::optional<std::vector<OnlineGame>> ParseOnlineCounts(std::string_view body) {
+    try {
+        const auto json = nlohmann::json::parse(body);
+        const auto counts = json.find("counts");
+        if (!json.is_object() || counts == json.end() || !counts->is_object()) {
+            return std::nullopt;
+        }
+        std::vector<OnlineGame> games;
+        if (const auto listed = json.find("jeux"); listed != json.end() && listed->is_array()) {
+            for (const auto& entry : *listed) {
+                if (!entry.is_object()) {
+                    continue;
+                }
+                OnlineGame game{.name = StringField(entry, "nom"),
+                                .titles = ReadTitleIds(entry, "titres")};
+                if (const auto players = entry.find("joueurs"); players != entry.end()) {
+                    game.players = ReadCount(*players);
+                }
+                if (!game.titles.empty()) {
+                    games.push_back(std::move(game));
+                }
+            }
+        }
+        const auto names = json.find("noms");
+        for (const auto& [key, value] : counts->items()) {
+            const u64 id = ReadTitleId(key);
+            const bool listed = std::ranges::any_of(games, [id](const OnlineGame& game) {
+                return std::ranges::find(game.titles, id) != game.titles.end();
+            });
+            if (id == 0 || listed) {
+                continue;
+            }
+            std::string name;
+            if (names != json.end() && names->is_object()) {
+                name = StringField(*names, key.c_str());
+            }
+            games.push_back({.name = std::move(name), .titles = {id}, .players = ReadCount(value)});
+        }
+        return games;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::optional<std::vector<OnlineGame>> FetchOnlineCounts(std::string_view client_id) {
+    ApiClient api{5};
+    const auto result = api.Get(OnlineCountsPath, BaseHeaders(client_id));
+    if (!result || result->status != 200) {
+        LOG_DEBUG(Common, "Nextendo player counts unavailable ({})",
+                  result ? std::to_string(result->status) : httplib::to_string(result.error()));
+        return std::nullopt;
+    }
+    auto games = ParseOnlineCounts(result->body);
+    if (!games) {
+        LOG_WARNING(Common, "nextendo.network sent unreadable player counts");
+    }
+    return games;
+}
+
+std::optional<std::vector<LiveGame>> ParseLiveStatus(std::string_view body) {
+    try {
+        const auto json = nlohmann::json::parse(body);
+        const auto listed = json.find("games");
+        if (!json.is_object() || listed == json.end() ||
+            (!listed->is_array() && !listed->is_object())) {
+            return std::nullopt;
+        }
+        std::vector<LiveGame> games;
+        for (const auto& [key, entry] : listed->items()) {
+            if (!entry.is_object()) {
+                continue;
+            }
+            LiveGame game{.titles = ReadTitleIds(entry, "titles")};
+            if (game.titles.empty() && listed->is_object()) {
+                if (const u64 id = ReadTitleId(key); id != 0) {
+                    game.titles.push_back(id);
+                }
+            }
+            if (const auto lobbies = entry.find("lobbies");
+                lobbies != entry.end() && lobbies->is_array()) {
+                game.lobbies = static_cast<u32>(lobbies->size());
+            }
+            if (const auto players = entry.find("players");
+                players != entry.end() && players->is_array()) {
+                for (const auto& player : *players) {
+                    if (player.is_object() && player.value("friend", false) &&
+                        !player.value("you", false)) {
+                        game.friends.push_back(StringField(player, "name"));
+                    }
+                }
+            }
+            if (!game.titles.empty()) {
+                games.push_back(std::move(game));
+            }
+        }
+        return games;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::optional<std::vector<LiveGame>> FetchLiveStatus(std::string_view client_id,
+                                                     const Common::UUID& profile) {
+    if (const auto stored = LoadAccount(profile); !stored || !HasScope(stored->scope, "friends")) {
+        return std::nullopt;
+    }
+    const auto session = AccessSession(client_id, profile);
+    if (!session) {
+        return std::nullopt;
+    }
+    ApiClient api{5};
+    const auto result =
+        api.Get(LiveStatusPath, BearerHeaders(client_id, session->account.access_token));
+    if (!result || result->status != 200) {
+        LOG_DEBUG(Common, "Nextendo live status unavailable ({})",
+                  result ? std::to_string(result->status) : httplib::to_string(result.error()));
+        return std::nullopt;
+    }
+    return ParseLiveStatus(result->body);
 }
 
 } // namespace Common::Nextendo

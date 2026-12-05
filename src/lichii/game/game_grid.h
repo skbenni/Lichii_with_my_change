@@ -3,51 +3,50 @@
 
 #pragma once
 
-#include <QKeyEvent>
 #include <QListView>
-#include <QString>
+#include <QPersistentModelIndex>
 
 class GameCard;
-class GameListModel;
-class QLabel;
-class QResizeEvent;
-class QToolButton;
-class QWidget;
 
 class GameGrid : public QListView {
     Q_OBJECT
 
 public:
-    explicit GameGrid(QWidget* parent = nullptr);
+    enum class Mode { Grid, Carousel };
 
-    void SetModel(GameListModel* model);
-    /// Hides the games the filter doesn't match; returns how many are shown.
-    int ApplyFilter(const QString& edit_filter_text, GameListModel* model);
+    explicit GameGrid(QWidget* parent = nullptr, Mode mode = Mode::Grid);
+
+    /// How far the viewport reaches up under the library header, so the selection glow of the
+    /// first row is not cut off.
+    static constexpr int HeaderOverlap = 36;
+
     void UpdateIconSize();
-
-    // The root view shows folders; browsing a folder shows only its games.
-    void BrowseDirectory(int dir_index);
-    void SetBrowsedDirectory(int dir_index);
-    int BrowsedDirectory() const {
-        return browsed_dir;
-    }
+    /// Keeps a row under small tiles for the library folder badge. Call UpdateIconSize after.
+    void SetFolderRow(bool shown);
 
     QModelIndex indexAt(const QPoint& point) const override;
 
+signals:
+    void PlayRequested(const QModelIndex& game);
+
 protected:
-    void keyPressEvent(QKeyEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void scrollContentsBy(int dx, int dy) override;
+    void setSelection(const QRect& rect, QItemSelectionModel::SelectionFlags command) override;
+    void currentChanged(const QModelIndex& current, const QModelIndex& previous) override;
+    void dataChanged(const QModelIndex& top_left, const QModelIndex& bottom_right,
+                     const QList<int>& roles = QList<int>()) override;
 
 private:
-    GameCard* m_gameCard = nullptr;
-    QWidget* navigation_bar = nullptr;
-    QToolButton* back_button = nullptr;
-    QLabel* folder_title = nullptr;
-    int browsed_dir = -1;
-    int m_columns = 0;
-    int m_folder_label_extra_height = 0;
-    QSize m_cell_size;
-    QString last_filter_text;
+    void UpdateEffects(const QModelIndex& index);
+    void ClipUnderHeader();
 
-    void UpdateNavigationBarGeometry();
+    GameCard* m_gameCard = nullptr;
+    QPersistentModelIndex pending_play;
+    QPersistentModelIndex hovered;
+    Mode mode;
 };
