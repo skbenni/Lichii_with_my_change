@@ -13,6 +13,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -283,7 +284,7 @@ public:
         setFont(Font(14, 600));
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::TabFocus);
-        setFixedHeight(42);
+        setFixedHeight(44);
     }
 
     void SetIcon(QString icon_) {
@@ -295,13 +296,13 @@ public:
         const int label = fontMetrics().horizontalAdvance(text());
         switch (kind) {
         case Kind::Back:
-            return {18 + 15 + 8 + label + 18, 42};
+            return {18 + 15 + 8 + label + 18, 44};
         case Kind::Skip:
-            return {18 + label + 18, 42};
+            return {18 + label + 18, 44};
         case Kind::Continue:
             break;
         }
-        return {18 + label + 8 + 14 + 18, 42};
+        return {18 + label + 8 + 14 + 18, 44};
     }
 
 protected:
@@ -342,7 +343,7 @@ protected:
         }
         painter.setPen(hasFocus() && keyboard_focus ? QPen(Color::Text()) : QPen(Qt::NoPen));
         painter.setBrush(fill);
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 21, 21);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 22, 22);
 
         int x = 18;
         if (kind == Kind::Back) {
@@ -369,9 +370,9 @@ private:
 class GetStarted::Progress final : public QWidget {
 public:
     explicit Progress(QWidget* parent) : QWidget(parent) {
-        setFixedHeight(6);
+        setFixedHeight(7);
         slide.setDuration(Motion::Slide);
-        slide.setEasingCurve(QEasingCurve::OutCubic);
+        slide.setEasingCurve(QEasingCurve::OutQuart);
         connect(&slide, &QVariantAnimation::valueChanged, this, [this](const QVariant& animated) {
             value = animated.toReal();
             update();
@@ -390,10 +391,14 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(Color::Stroke());
-        painter.drawRoundedRect(rect(), 3, 3);
-        painter.setBrush(Color::Accent());
-        painter.drawRoundedRect(QRectF(0, 0, qRound(width() * value), height()), 3, 3);
+        painter.setBrush(Color::Fill());
+        painter.drawRoundedRect(rect(), 3.5, 3.5);
+        const QRectF fill(0, 0, qRound(width() * value), height());
+        QLinearGradient gradient(fill.topLeft(), fill.topRight());
+        gradient.setColorAt(0.0, Color::Accent());
+        gradient.setColorAt(1.0, Color::AccentLight());
+        painter.setBrush(gradient);
+        painter.drawRoundedRect(fill, 3.5, 3.5);
     }
 
 private:
@@ -425,10 +430,10 @@ GetStarted::GetStarted(QWidget* parent, Core::System& system_, Setup setup_)
     header->setSpacing(10);
     auto* logo = new QLabel(sidebar);
     logo->setPixmap(
-        QIcon(QStringLiteral(":/img/lichii.ico")).pixmap({30, 30}, devicePixelRatioF()));
-    logo->setFixedSize(30, 30);
+        QIcon(QStringLiteral(":/img/lichii.ico")).pixmap({32, 32}, devicePixelRatioF()));
+    logo->setFixedSize(32, 32);
     header->addWidget(logo);
-    header->addWidget(Label(tr("Get Started"), DisplayFont(20), Color::Text(), 24), 1);
+    header->addWidget(Label(tr("Get Started"), DisplayFont(21), Color::Text(), 26), 1);
     side->addLayout(header);
     const std::array names{tr("Keys"), tr("Firmware"), tr("Game folders"), tr("Controller"),
                            tr("Preset")};
@@ -448,7 +453,7 @@ GetStarted::GetStarted(QWidget* parent, Core::System& system_, Setup setup_)
     shell->addWidget(sidebar);
 
     auto* main = new QVBoxLayout;
-    main->setContentsMargins(56, 62, 20, 28);
+    main->setContentsMargins(64, 64, 24, 30);
     main->setSpacing(0);
     shell->addLayout(main, 1);
     progress = new Progress(this);
@@ -457,7 +462,7 @@ GetStarted::GetStarted(QWidget* parent, Core::System& system_, Setup setup_)
     counter = Label({}, Font(13, 600), Color::TextSecondary(), 17);
     main->addWidget(counter);
     main->addSpacing(6);
-    title = Label({}, DisplayFont(32), Color::Text(), 38);
+    title = Label({}, DisplayFont(34), Color::Text(), 40);
     main->addWidget(title);
     main->addSpacing(6);
     description = Label({}, Font(15, 400), Color::TextSecondary());

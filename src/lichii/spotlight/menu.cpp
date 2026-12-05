@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QMenuBar>
 #include <QPaintEvent>
 #include <QPainter>
@@ -14,6 +15,7 @@
 #include "lichii/spotlight/menu.h"
 #include "lichii/spotlight/style.h"
 #include "lichii/spotlight/theme.h"
+#include "lichii/spotlight/widgets.h"
 #include "qt_common/config/uisettings.h"
 
 namespace Spotlight {
@@ -22,7 +24,7 @@ namespace {
 
 constexpr char PanelIcon[] = "spotlightIcon";
 constexpr char HotkeyHint[] = "spotlightHotkeyHint";
-constexpr int MinimumWidth = 240;
+constexpr int MinimumWidth = 256;
 
 QString HintOf(const QAction* action) {
     if (const QString hint = action->property("spotlightHint").toString(); !hint.isEmpty()) {
@@ -96,14 +98,18 @@ void PaintMenu(QMenu& menu, const QPaintEvent& event) {
         }
         const bool enabled = action->isEnabled();
         if (action == menu.activeAction() && enabled && !qobject_cast<QWidgetAction*>(action)) {
+            const QRect highlight = row.adjusted(6, 1, -6, -1);
+            QLinearGradient wash(highlight.topLeft(), highlight.topRight());
+            wash.setColorAt(0.0, Mix(Color::RowHover(), Color::AccentSoft(), 0.7));
+            wash.setColorAt(1.0, Color::RowHover());
             painter.setPen(Qt::NoPen);
-            painter.setBrush(Color::RowHover());
-            painter.drawRoundedRect(row, Radius::Small, Radius::Small);
+            painter.setBrush(wash);
+            painter.drawRoundedRect(highlight, Radius::Small + 1, Radius::Small + 1);
         }
         const auto visual = [&](const QRect& logical) {
             return QStyle::visualRect(direction, row, logical);
         };
-        const QRect leading = visual({row.left() + 12, row.center().y() - 7, 16, 16});
+        const QRect leading = visual({row.left() + 14, row.center().y() - 7, 16, 16});
         const auto ink = !enabled ? Color::TextFaint()
                          : action->property("spotlightDestructive").toBool() ? Color::AccentLight()
                                                                              : Color::MenuInk();
@@ -133,7 +139,7 @@ void PaintMenu(QMenu& menu, const QPaintEvent& event) {
         }
         painter.setFont(Font(14));
         painter.setPen(ink);
-        const QRect label = row.adjusted(39, 0, -TrailingWidth(action, hint_metrics), 0);
+        const QRect label = row.adjusted(43, 0, -TrailingWidth(action, hint_metrics), 0);
         painter.drawText(visual(label), align | Qt::TextHideMnemonic,
                          painter.fontMetrics().elidedText(
                              action->text().section(QLatin1Char('\t'), 0, 0), Qt::ElideRight,

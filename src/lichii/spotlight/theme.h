@@ -40,24 +40,24 @@ inline QColor WithAlpha(QColor color, int alpha) {
     color.setAlpha(alpha);
     return color;
 }
-inline QColor Window() { return Surface(0x0b0c10, 0xf6f4f8); }
-inline QColor WindowBottom() { return Surface(0x0d0e14, 0xf6f4f8); }
-inline QColor Scrim() { return Surface(0x090a10, 0xf6f4f8); }
-inline QColor Panel() { return Surface(0x12131a, 0xfdfbfe); }
-inline QColor PanelDeep() { return Surface(0x0f1016, 0xefecf3); }
-inline QColor DialogSolid() { return Surface(0x15161e, 0xfdfbfe); }
-inline QColor Dialog() { return WithAlpha(Surface(0x141620, 0xfdfbfe), IsLight() ? 0xff : 0xf2); }
-inline QColor MenuSurface() { return Surface(0x181a24, 0xfdfbfe); }
+inline QColor Window() { return Surface(0x07080e, 0xf4f6f5); }
+inline QColor WindowBottom() { return Surface(0x090b12, 0xf4f6f5); }
+inline QColor Scrim() { return Surface(0x060710, 0xf4f6f5); }
+inline QColor Panel() { return Surface(0x0f121b, 0xfbfdfc); }
+inline QColor PanelDeep() { return Surface(0x0b0e16, 0xeaecec); }
+inline QColor DialogSolid() { return Surface(0x131724, 0xfbfdfc); }
+inline QColor Dialog() { return WithAlpha(Surface(0x111522, 0xfbfdfc), IsLight() ? 0xff : 0xf4); }
+inline QColor MenuSurface() { return Surface(0x161b2a, 0xfbfdfc); }
 inline QColor MenuPanel() { return WithAlpha(MenuSurface(), 0xfa); }
 inline QColor Popover() { return Dialog(); }
-inline QColor Menu() { return WithAlpha(Surface(0x0e0f14, 0xfdfbfe), 0xf0); }
-inline QColor Text() { return Pick(0xffffff, 0x211d29); }
+inline QColor Menu() { return WithAlpha(Surface(0x0b0e16, 0xfbfdfc), 0xf0); }
+inline QColor Text() { return Pick(0xf4f8ff, 0x1d2422); }
 inline QColor Ink(int dark_alpha, int light_alpha = -1) {
     return WithAlpha(Text(), IsLight() && light_alpha >= 0 ? light_alpha : dark_alpha);
 }
 /// Text ink, made stronger as the background tone lifts the surfaces so it stays readable.
 QColor TextInk(int dark_alpha, int light_alpha);
-inline QColor MenuInk() { return Pick(0xf2f3f7, 0x211d29); }
+inline QColor MenuInk() { return Pick(0xeef4ff, 0x1d2422); }
 inline QColor TextSoft() { return TextInk(0xb8, 0xd4); }
 inline QColor TextSecondary() { return TextInk(0x9e, 0xbf); }
 inline QColor TextMuted() { return TextInk(0x8c, 0xa3); }
@@ -66,10 +66,10 @@ inline QColor TextDisabled() { return Ink(0x5c, 0x70); }
 inline QColor InverseInk() { return Pick(0x191a22, 0xffffff); }
 inline QColor InverseHover() { return Pick(0xf2f3f7, 0x3c3547); }
 inline QColor SwitchKnob() { return QColor(0xff, 0xff, 0xff); }
-inline QColor Accent() { return Pick(0xff6b95, 0xa61e53); }
-inline QColor AccentSoft() { return WithAlpha(Accent(), 0x24); }
-inline QColor AccentLight() { return Pick(0xff8fae, 0x97234c); }
-inline QColor OnAccent() { return Pick(0x2a0a14, 0xffffff); }
+inline QColor Accent() { return Pick(0x45e0c4, 0x0e8a70); }
+inline QColor AccentSoft() { return WithAlpha(Accent(), 0x28); }
+inline QColor AccentLight() { return Pick(0x86f3dd, 0x11a183); }
+inline QColor OnAccent() { return Pick(0x04251f, 0xffffff); }
 inline QColor RowHover() { return Ink(0x1a); }
 inline QColor Control() { return Ink(0x1f, 0x13); }
 inline QColor ControlHover() { return Ink(0x2e, 0x25); }
@@ -85,10 +85,10 @@ inline QColor Success() { return Pick(0x7ee2a8, 0x176c46); }
 inline QColor Warning() { return Pick(0xffd37a, 0x795307); }
 inline QColor Info() { return Pick(0x8fb5ff, 0x2858a7); }
 inline QColor Purple() { return Pick(0xc9b3ff, 0x673da3); }
-inline QColor SettingsTop() { return Surface(0x0f1420, 0xf3eef8); }
-inline QColor SettingsBottom() { return Surface(0x171619, 0xf9f6fa); }
-inline QColor SettingsSidebar() { return Surface(0x202125, 0xefebf2); }
-inline QColor SettingsSidebarBottom() { return Surface(0x1e1b1f, 0xe9e4ef); }
+inline QColor SettingsTop() { return Surface(0x0b1220, 0xf2f6f5); }
+inline QColor SettingsBottom() { return Surface(0x0a0d15, 0xf8fbfa); }
+inline QColor SettingsSidebar() { return Surface(0x101724, 0xedf1f0); }
+inline QColor SettingsSidebarBottom() { return Surface(0x0d131c, 0xe5ebe9); }
 inline QColor Destructive() { return Pick(0xff8fae, 0x9a2543); }
 inline QColor DestructiveText() { return Pick(0xffc2d2, 0x85213c); }
 inline QColor WarningText() { return Pick(0xffe7b3, 0x644708); }
@@ -111,9 +111,9 @@ QColor FriendAvatar(quint64 seed);
 } // namespace Color
 
 // Surface levels, back to front, as Paper stacks them:
-//   Window          #0b0c10  the window and page backgrounds
-//   PanelDeep       #0f1016  side bars and footers
-//   Panel           #12131a  raised panels, tooltips
+//   Window          #07080e  the window and page backgrounds
+//   PanelDeep       #0b0e16  side bars and footers
+//   Panel           #0f121b  raised panels, tooltips
 //   FillFaint + StrokeSubtle  cards and group boxes (5% white, 8% stroke)
 //   Fill            8% white  controls, icon tiles, rows
 //   Control + Stroke 12% white, 18% stroke: outlined controls (combo boxes, secondary buttons)

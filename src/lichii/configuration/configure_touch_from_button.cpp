@@ -439,8 +439,8 @@ std::vector<Settings::TouchFromButtonMap> ConfigureTouchFromButton::GetMaps() co
 }
 
 static void HighlightStyle(QLabel* dot, bool active) {
-    dot->setStyleSheet(active ? QStringLiteral("background: #ff6b95; border: 1px solid #ff6b95; "
-                                               "border-radius: 15px; color: #2a0a14;")
+    dot->setStyleSheet(active ? QStringLiteral("background: #45e0c4; border: 1px solid #45e0c4; "
+                                               "border-radius: 15px; color: #04251f;")
                               : QStringLiteral("background: #1fffffff; border: 1px solid #2effffff; "
                                                "border-radius: 15px; color: #ffffff;"));
 }

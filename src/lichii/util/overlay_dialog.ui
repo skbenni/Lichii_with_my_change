@@ -24,8 +24,8 @@ QDialog#OverlayDialog QPushButton { color: #ffffff; background-color: rgba(255, 
 QDialog#OverlayDialog QPushButton:hover { background-color: rgba(255, 255, 255, 36); border-color: transparent; }
 QDialog#OverlayDialog QPushButton:focus { color: #ffffff; background-color: rgba(255, 255, 255, 20); border: 2px solid #ffffff; border-radius: 20px; }
 QDialog#OverlayDialog QPushButton:pressed { color: #ffffff; background-color: rgba(255, 255, 255, 36); border: 2px solid #ffffff; border-radius: 20px; }
-QDialog#OverlayDialog QPushButton#button_ok_label, QDialog#OverlayDialog QPushButton#button_ok_rich { color: #2a0a14; background-color: #ff6b95; }
-QDialog#OverlayDialog QPushButton#button_ok_label:hover, QDialog#OverlayDialog QPushButton#button_ok_rich:hover { background-color: #ff8fae; }</string>
+QDialog#OverlayDialog QPushButton#button_ok_label, QDialog#OverlayDialog QPushButton#button_ok_rich { color: #04251f; background-color: #45e0c4; }
+QDialog#OverlayDialog QPushButton#button_ok_label:hover, QDialog#OverlayDialog QPushButton#button_ok_rich:hover { background-color: #86f3dd; }</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <property name="spacing">

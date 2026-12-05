@@ -60,7 +60,7 @@ QWidget#archiveCard QLineEdit {
     color: #ffffff;
 }
 QWidget#archiveCard QLineEdit:hover { border-color: rgba(255, 255, 255, 61); }
-QWidget#archiveCard QLineEdit:focus { border-color: #ff6b95; }
+QWidget#archiveCard QLineEdit:focus { border-color: #45e0c4; }
 QWidget#archiveCard QLineEdit:disabled {
     color: rgba(255, 255, 255, 92);
     border-color: rgba(255, 255, 255, 20);
@@ -73,7 +73,7 @@ QWidget#archiveCard QProgressBar {
     max-height: 8px;
 }
 QWidget#archiveCard QProgressBar::chunk {
-    background-color: #ff6b95;
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #45e0c4, stop:1 #86f3dd);
     border-radius: 4px;
 }
 )";

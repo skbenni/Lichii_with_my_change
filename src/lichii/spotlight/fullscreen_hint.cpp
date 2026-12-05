@@ -45,7 +45,7 @@ FullscreenHint::FullscreenHint(Kind kind_, QWidget* parent)
     fade->setDuration(400);
     fade->setStartValue(1.0);
     fade->setEndValue(0.0);
-    fade->setEasingCurve(QEasingCurve::OutCubic);
+    fade->setEasingCurve(QEasingCurve::OutQuart);
     connect(timer, &QTimer::timeout, this, [this] { fade->start(); });
     connect(fade, &QPropertyAnimation::finished, this, &QWidget::hide);
 }

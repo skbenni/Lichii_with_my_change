@@ -211,7 +211,7 @@ void ConfigureHotkeys::ConfigureController(QModelIndex index) {
     chip->setFixedHeight(22);
     chip->setAlignment(Qt::AlignCenter);
     chip->setStyleSheet(QStringLiteral(
-        "color: #2a0a14; background: #ff6b95; border-radius: 11px; padding: 0 9px;"));
+        "color: #04251f; background: #45e0c4; border-radius: 11px; padding: 0 9px;"));
     row->addWidget(chip);
     layout->addLayout(row);
 

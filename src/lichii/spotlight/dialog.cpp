@@ -11,6 +11,7 @@
 #include <QEvent>
 #include <QGridLayout>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -381,7 +382,16 @@ private:
                 Radius::Dialog + grow, Radius::Dialog + grow);
         }
         painter.setPen(QPen(Color::StrokeSubtle(), 1));
-        painter.setBrush(Color::DialogSolid());
+        QLinearGradient body(card.topLeft(), card.bottomLeft());
+        body.setColorAt(0.0, Mix(Color::DialogSolid(), Color::Panel(), 0.4));
+        body.setColorAt(1.0, Color::PanelDeep());
+        painter.setBrush(body);
+        painter.drawRoundedRect(card, Radius::Dialog, Radius::Dialog);
+        painter.setPen(Qt::NoPen);
+        QLinearGradient glow(card.topLeft(), QPointF(card.left(), card.top() + 110));
+        glow.setColorAt(0.0, Color::WithAlpha(Color::Accent(), IsLight() ? 0x0c : 0x18));
+        glow.setColorAt(1.0, Qt::transparent);
+        painter.setBrush(glow);
         painter.drawRoundedRect(card, Radius::Dialog, Radius::Dialog);
     }
 
@@ -917,6 +927,7 @@ void AdoptDialogChrome(QDialog* dialog, bool close_button) {
     dialog->setAttribute(Qt::WA_TranslucentBackground);
     dialog->overrideWindowFlags(dialog->windowFlags() | Qt::FramelessWindowHint);
     new DialogChrome(dialog, close_button);
+    FadeInOnShow(dialog, Motion::Fade);
 }
 
 } // namespace Spotlight

@@ -37,7 +37,7 @@ protected:
             animation->setDuration(duration);
             animation->setStartValue(0.0);
             animation->setEndValue(1.0);
-            animation->setEasingCurve(QEasingCurve::OutCubic);
+            animation->setEasingCurve(QEasingCurve::OutQuart);
             animation->start(QAbstractAnimation::DeleteWhenStopped);
         }
         return false;
@@ -110,7 +110,7 @@ void FadeIn(QWidget* widget, int duration) {
     animation->setDuration(duration);
     animation->setStartValue(0.0);
     animation->setEndValue(1.0);
-    animation->setEasingCurve(QEasingCurve::OutCubic);
+    animation->setEasingCurve(QEasingCurve::OutQuart);
     QObject::connect(
         animation, &QAbstractAnimation::finished, widget,
         [widget, effect] {
@@ -132,7 +132,7 @@ bool HasKeyboardFocus(const QWidget* widget) {
 
 HoverFade::HoverFade(QWidget* owner) {
     animation.setDuration(Motion::Hover);
-    animation.setEasingCurve(QEasingCurve::OutCubic);
+    animation.setEasingCurve(QEasingCurve::OutQuart);
     animation.setStartValue(0.0);
     animation.setEndValue(0.0);
     QObject::connect(&animation, &QVariantAnimation::valueChanged, owner,
@@ -294,7 +294,7 @@ SegmentedControl::SegmentedControl(QStringList options_, Kind kind_, int height_
     setCursor(Qt::PointingHandCursor);
     setFixedHeight(height);
     slide.setDuration(Motion::Slide);
-    slide.setEasingCurve(QEasingCurve::OutCubic);
+    slide.setEasingCurve(QEasingCurve::OutQuart);
     connect(&slide, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
     SetOptions(std::move(options_));
 }
@@ -458,7 +458,7 @@ ToggleSwitch::ToggleSwitch(QWidget* parent) : QAbstractButton(parent) {
     setFocusPolicy(Qt::TabFocus);
     setFixedSize(sizeHint());
     knob.setDuration(Motion::Slide);
-    knob.setEasingCurve(QEasingCurve::OutCubic);
+    knob.setEasingCurve(QEasingCurve::OutQuart);
     connect(&knob, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
 }
 

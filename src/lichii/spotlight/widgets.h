@@ -15,9 +15,9 @@ namespace Spotlight {
 
 /// Durations in ms shared by Spotlight transitions; every one eases out.
 namespace Motion {
-inline constexpr int Hover = 120;
-inline constexpr int Slide = 180;
-inline constexpr int Fade = 160;
+inline constexpr int Hover = 140;
+inline constexpr int Slide = 220;
+inline constexpr int Fade = 190;
 } // namespace Motion
 
 /// A shortcut as Spotlight's key caps spell it: "Ctrl G" rather than "Ctrl+G".

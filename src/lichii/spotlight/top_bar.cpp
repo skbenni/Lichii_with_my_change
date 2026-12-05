@@ -79,7 +79,7 @@ public:
     enum class Kind { Minimize, Maximize, Close };
 
     WindowButton(Kind kind_, QWidget* parent) : QAbstractButton(parent), kind(kind_) {
-        setFixedSize(28, 28);
+        setFixedSize(30, 30);
         setFocusPolicy(Qt::TabFocus);
         setMouseTracking(true);
         connect(this, &QAbstractButton::clicked, this, [this] {
@@ -119,7 +119,7 @@ protected:
         if (hover || focused) {
             painter.setPen(focused ? Color::Accent() : Qt::transparent);
             painter.setBrush(close_hover ? Color::CloseHover() : Color::Fill());
-            painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 7, 7);
+            painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
         }
         const auto icon = kind == Kind::Minimize    ? u"minus"
                           : kind == Kind::Close     ? u"x"
@@ -173,13 +173,13 @@ public:
         setAccessibleName(name);
         setCheckable(true);
         setFont(Font(12, 600));
-        setFixedHeight(26);
+        setFixedHeight(28);
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::TabFocus);
     }
 
     QSize sizeHint() const override {
-        return {10 + fontMetrics().horizontalAdvance(text()) + 4 + 16 + 6, 26};
+        return {10 + fontMetrics().horizontalAdvance(text()) + 4 + 16 + 6, 28};
     }
 
 protected:
@@ -193,12 +193,12 @@ protected:
         painter.setBrush(isChecked()           ? Color::AccentSoft()
                          : hovered || isDown() ? Color::ControlHover()
                                                : Color::Fill());
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 13, 13);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 14, 14);
         painter.setFont(font());
         painter.setPen(Color::Text());
         painter.drawText(QRect{10, 0, width() - 36, height()}, Qt::AlignVCenter, text());
         painter.drawPixmap(
-            width() - 22, 5,
+            width() - 22, 6,
             IconPixmap(u"caret-down", 16, Color::TextSecondary(), devicePixelRatioF()));
     }
 
@@ -564,29 +564,29 @@ TopBar::TopBar(GameListSearchField* search, QMenu* add, QAction* settings, QMenu
                                      SegmentedControl::Kind::Light, 40, this)),
       search_field(search) {
     setObjectName(QStringLiteral("spotlightTopBar"));
-    setFixedHeight(64);
+    setFixedHeight(68);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addLayout(row, 1);
     layout->addLayout(compact_row);
-    row->setContentsMargins(22, 0, ClientFrame() ? 14 : 20, 0);
+    row->setContentsMargins(24, 0, ClientFrame() ? 14 : 20, 0);
     row->setSpacing(10);
     compact_row->setContentsMargins(row->contentsMargins());
     compact_row->setSpacing(row->spacing());
 
     auto* logo = new QLabel(this);
     logo->setPixmap(
-        QIcon(QStringLiteral(":/img/lichii.ico")).pixmap({26, 26}, devicePixelRatioF()));
-    logo->setFixedSize(26, 26);
+        QIcon(QStringLiteral(":/img/lichii.ico")).pixmap({28, 28}, devicePixelRatioF()));
+    logo->setFixedSize(28, 28);
     logo->setAttribute(Qt::WA_TransparentForMouseEvents);
     row->addWidget(logo);
 
     auto* wordmark = new QLabel(tr("Lichii"), this);
-    wordmark->setFont(DisplayFont(18));
+    wordmark->setFont(DisplayFont(19));
     wordmark->setAttribute(Qt::WA_TransparentForMouseEvents);
     row->addWidget(wordmark);
-    row->addSpacing(21);
+    row->addSpacing(22);
 
     platforms->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     platforms->setAccessibleName(tr("Filter by console"));
@@ -642,7 +642,7 @@ void TopBar::resizeEvent(QResizeEvent* event) {
             row->insertWidget(3, platforms);
             row->insertWidget(5, search_field);
         }
-        setFixedHeight(compact ? 108 : 64);
+        setFixedHeight(compact ? 116 : 68);
     }
     WindowDragBar::resizeEvent(event);
 }

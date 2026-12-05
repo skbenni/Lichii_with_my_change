@@ -426,10 +426,14 @@ void LoadingScreen::paintEvent(QPaintEvent*) {
         const qreal track = std::min(440, available);
         const qreal progress = total > 0 ? static_cast<qreal>(current) / total : 1.0;
         painter.setPen(Qt::NoPen);
-        painter.setBrush(Color::Stroke());
+        painter.setBrush(Color::Fill());
         painter.drawRoundedRect(QRectF{0, 196, track, 8}, 4, 4);
-        painter.setBrush(Color::Accent());
-        painter.drawRoundedRect(QRectF{0, 196, std::round(track * progress), 8}, 4, 4);
+        const QRectF fill{0, 196, std::round(track * progress), 8};
+        QLinearGradient gradient(fill.topLeft(), fill.topRight());
+        gradient.setColorAt(0.0, Color::Accent());
+        gradient.setColorAt(1.0, Color::AccentLight());
+        painter.setBrush(gradient);
+        painter.drawRoundedRect(fill, 4, 4);
         draw_line(QRectF{0, 212, 56, 17}, tr("%1%").arg(qRound(progress * 100)), Font(13, 700),
                   Color::Text());
         draw_line(QRectF{56, 212, track - 56, 17}, estimate, Font(13), Secondary(), Qt::AlignRight);
