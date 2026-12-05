@@ -995,6 +995,7 @@ struct Values {
     Setting<u8, true> mouse_panning_sensitivity{
                                                 linkage, 50, 1, 100, "mouse_panning_sensitivity", Category::Controls};
     Setting<bool> mouse_enabled{linkage, false, "mouse_enabled", Category::Controls};
+    Setting<bool> joycon2_mouse_left{linkage, false, "joycon2_mouse_left", Category::Controls};
 
     Setting<u8, true> mouse_panning_x_sensitivity{
                                                   linkage, 50, 1, 100, "mouse_panning_x_sensitivity", Category::Controls};

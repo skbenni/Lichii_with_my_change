@@ -44,6 +44,7 @@ union Result;
 
 namespace Service::HID {
 class AppletResource;
+class Nmouse;
 struct HandheldConfig;
 struct NpadInternalState;
 struct NpadSixAxisSensorLifo;
@@ -129,7 +130,8 @@ public:
                           std::recursive_mutex* shared_mutex,
                           std::shared_ptr<HandheldConfig> handheld_config,
                           Kernel::KEvent* input_event, std::mutex* input_mutex,
-                          std::shared_ptr<Service::Set::ISystemSettingsServer> settings);
+                          std::shared_ptr<Service::Set::ISystemSettingsServer> settings,
+                          std::shared_ptr<Nmouse> nmouse = {});
 
     AppletDetailedUiType GetAppletDetailedUiType(Core::HID::NpadIdType npad_id);
 
@@ -206,6 +208,7 @@ private:
         u64 aruid, const Core::HID::SixAxisSensorHandle& device_handle) const;
 
     Core::HID::HIDCore& hid_core;
+    std::shared_ptr<Nmouse> nmouse;
     KernelHelpers::ServiceContext& service_context;
 
     s32 ref_counter{};
