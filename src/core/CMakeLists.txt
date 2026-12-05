@@ -50,6 +50,7 @@ add_library(core STATIC
     debugger/gdbstub_arch.h
     debugger/nx2_bug_bundle.cpp
     debugger/nx2_bug_bundle.h
+    debugger/nx2_bug_bundle_order.h
     debugger/nx2_debug_server.cpp
     debugger/nx2_debug_server.h
     debugger/nx2_debug_tools.cpp
@@ -146,6 +147,8 @@ add_library(core STATIC
     file_sys/registered_cache.h
     file_sys/nup_container.cpp
     file_sys/nup_container.h
+    file_sys/nup_convert.cpp
+    file_sys/nup_convert.h
     file_sys/nup_writer.cpp
     file_sys/nup_writer.h
     file_sys/romfs.cpp
@@ -427,6 +430,8 @@ add_library(core STATIC
     hle/service/am/applet_data_broker.cpp
     hle/service/am/applet_data_broker.h
     hle/service/am/applet_manager.h
+    hle/service/am/applet_system_data.cpp
+    hle/service/am/applet_system_data.h
     hle/service/am/button_poller.cpp
     hle/service/am/button_poller.h
     hle/service/am/display_layer_manager.cpp
@@ -1199,6 +1204,7 @@ add_library(core STATIC
     launch_timestamp_cache.h
     loader/deconstructed_rom_directory.cpp
     loader/deconstructed_rom_directory.h
+    loader/loose_metadata.h
     loader/kip.cpp
     loader/kip.h
     loader/loader.cpp

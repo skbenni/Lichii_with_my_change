@@ -12,14 +12,6 @@ Files: dist/english_plurals/*
 Copyright: yuzu Emulator Project
 License: GPL-2.0-or-later
 
-Files: dist/branding/nintendo_switch_2_logo.svg
-Copyright: Nintendo
-License: LicenseRef-PublicDomain
-Comment: Source: https://commons.wikimedia.org/wiki/File:Nintendo_Switch_2_logo.svg .
-         Wikimedia Commons identifies the simple text logo as public domain-ineligible
-         (below the threshold of originality); trademark restrictions may apply.
-         See LICENSES/LicenseRef-PublicDomain.txt.
-
 Files: dist/qt_themes/default/icons/256x256/eden.png
        dist/lichii.bmp
        dist/eden.icns
@@ -202,3 +194,16 @@ License: GPL-3.0-or-later
 Comment: CPM.cmake has had additional modifications from crueter to better work with CPMUtil
          https://git.crueter.xyz/CMake/CPMUtil
          https://git.crueter.xyz/CMake/Modules
+
+Files: dist/qt_themes/lichii/spotlight/svg/*
+       dist/qt_themes/lichii/spotlight/icons/*
+Copyright: 2023 Phosphor Icons
+License: MIT
+
+Files: dist/qt_themes/lichii/spotlight/fonts/Lexend-*.ttf
+Copyright: 2018 The Lexend Project Authors (https://github.com/googlefonts/lexend)
+License: OFL-1.1
+
+Files: dist/qt_themes/lichii/spotlight/fonts/CalSans-*.ttf
+Copyright: 2021 The Cal Sans Project Authors (https://github.com/calcom/font)
+License: OFL-1.1

@@ -24,6 +24,7 @@
 #include "common/fs/fs_util.h"
 #include "common/fs/path_util.h"
 #include "common/logging.h"
+#include "common/nextendo.h"
 #include "common/settings.h"
 #include "common/time_zone.h"
 
@@ -251,6 +252,20 @@ bool IsNceEnabled() {
     return is_nce_enabled;
 }
 
+static std::optional<u16> gdbstub_launch_port;
+
+void SetGdbStubLaunchPort(u16 port) {
+    gdbstub_launch_port = port;
+}
+
+bool IsGdbStubEnabled() {
+    return gdbstub_launch_port.has_value() || values.use_gdbstub.GetValue();
+}
+
+u16 GdbStubPort() {
+    return gdbstub_launch_port.value_or(values.gdbstub_port.GetValue());
+}
+
 static u64 current_program_id = 0;
 
 void SetCurrentProgramID(u64 program_id) {
@@ -433,10 +448,22 @@ void TranslateResolutionInfo(ResolutionSetup setup, ResolutionScalingInfo& info)
     info.active = info.up_scale != 1 || info.down_shift != 0;
 }
 
-void UpdateRescalingInfo() {
-    const auto setup = values.resolution_setup.GetValue();
-    auto& info = values.resolution_info;
-    TranslateResolutionInfo(setup, info);
+bool ResolutionScaleLockedTo1X(u64 program_id) {
+    switch (program_id) {
+    case 0x01003BC0000A0000ULL:
+    case 0x0100F8F0000A2000ULL:
+    case 0x01003C700009C000ULL:
+    case 0x0100C2500FC20000ULL:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void Values::UpdateRescalingInfo(u64 program_id) {
+    const auto setup =
+        ResolutionScaleLockedTo1X(program_id) ? ResolutionSetup::Res1X : resolution_setup.GetValue();
+    TranslateResolutionInfo(setup, resolution_info);
 }
 
 u32 FrameGenMultiplier() {
@@ -485,7 +512,18 @@ void SetConfiguringGlobal(bool is_global) {
     configuring_global = is_global;
 }
 
+bool OnlineSpeedLocked() {
+    return Common::Nextendo::GameSpeedLocked();
+}
+
+bool SpeedLimitEnabled() {
+    return OnlineSpeedLocked() || values.use_speed_limit.GetValue();
+}
+
 u16 SpeedLimit() {
+    if (OnlineSpeedLocked()) {
+        return 100;
+    }
     switch (SpeedMode(values.current_speed_mode)) {
     case SpeedMode::Standard:
         return values.speed_limit.GetValue();
@@ -500,7 +538,16 @@ u16 SpeedLimit() {
     return 100;
 }
 
+void SetSpeedLimitEnabled(bool enabled) {
+    if (!OnlineSpeedLocked()) {
+        values.use_speed_limit.SetValue(enabled);
+    }
+}
+
 void SetSpeedMode(const SpeedMode& mode) {
+    if (OnlineSpeedLocked()) {
+        return;
+    }
     values.current_speed_mode.SetValue(mode);
 
     switch (mode) {
@@ -515,7 +562,7 @@ void SetSpeedMode(const SpeedMode& mode) {
 }
 
 void ToggleStandardMode() {
-    values.use_speed_limit.SetValue(!values.use_speed_limit.GetValue());
+    SetSpeedLimitEnabled(!SpeedLimitEnabled());
     SetSpeedMode(SpeedMode::Standard);
 }
 
@@ -531,6 +578,18 @@ void ToggleSlowMode() {
         SetSpeedMode(SpeedMode::Slow);
     else
         SetSpeedMode(SpeedMode::Standard);
+}
+
+CpuClock GuestCpuClock() {
+    return Common::Nextendo::GameOnlineEnabled() ? CpuClock::Normal : values.cpu_clock.GetValue();
+}
+
+bool SyncCoreSpeedEnabled() {
+    return !Common::Nextendo::GameOnlineEnabled() && values.sync_core_speed.GetValue();
+}
+
+FramePacingMode HostFramePacingMode() {
+    return OnlineSpeedLocked() ? FramePacingMode::Target_Auto : values.frame_pacing_mode.GetValue();
 }
 
 bool IsOpenGL() {

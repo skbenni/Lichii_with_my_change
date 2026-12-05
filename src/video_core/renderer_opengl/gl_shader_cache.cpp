@@ -6,9 +6,11 @@
 #include <atomic>
 #include <fstream>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "common/alignment.h"
 #include "common/assert.h"
@@ -641,9 +643,27 @@ std::unique_ptr<ComputePipeline> ShaderCache::CreateComputePipeline(
 }
 
 std::unique_ptr<ShaderWorker> ShaderCache::CreateWorkers() const {
-    return std::make_unique<ShaderWorker>((std::max)(std::thread::hardware_concurrency(), 2U) - 1,
-                                          "GlShaderBuilder",
-                                          [this] { return Context{emu_window}; });
+    const size_t num_workers = (std::max)(std::thread::hardware_concurrency(), 2U) - 1;
+    // Create the workers' contexts here, one after another, on the thread that sets up the
+    // renderer. The workers only make them current, so no frontend has to create a shared context
+    // on a worker thread, where no context of the share group is current.
+    using GraphicsContextPtr = std::unique_ptr<Core::Frontend::GraphicsContext>;
+    auto contexts = std::make_shared<std::vector<GraphicsContextPtr>>();
+    contexts->reserve(num_workers);
+    for (size_t i = 0; i < num_workers; ++i) {
+        contexts->push_back(emu_window.CreateSharedContext());
+    }
+    auto contexts_mutex = std::make_shared<std::mutex>();
+    return std::make_unique<ShaderWorker>(num_workers, "GlShaderBuilder",
+                                          [contexts, contexts_mutex] {
+                                              GraphicsContextPtr gl_context;
+                                              {
+                                                  std::scoped_lock lock{*contexts_mutex};
+                                                  gl_context = std::move(contexts->back());
+                                                  contexts->pop_back();
+                                              }
+                                              return Context{std::move(gl_context)};
+                                          });
 }
 
 } // namespace OpenGL

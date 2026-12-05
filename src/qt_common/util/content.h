@@ -11,9 +11,6 @@
 
 namespace QtCommon::Content {
 
-//
-bool CheckGameFirmware(u64 program_id);
-
 enum class FirmwareInstallResult {
     Success,
     NoNCAs,
@@ -35,8 +32,7 @@ inline const QString GetKeyInstallResultString(FirmwareManager::KeyInstallResult
     return LOOKUP_ENUM(result, KeyInstallSuccess);
 }
 
-bool InstallFirmware(const QString& location, bool recursive);
-bool InstallFirmwareZip(const QString& location);
+void InstallFirmware(const QString& location, bool recursive);
 QString UnzipFirmwareToTmp(const QString& location);
 
 bool CheckKeys();
@@ -44,7 +40,6 @@ void InstallFirmware();
 void InstallFirmwareZip();
 
 // Keys //
-FirmwareManager::KeyInstallResult InstallKeys(const QString& location);
 void InstallKeys();
 
 // Content //

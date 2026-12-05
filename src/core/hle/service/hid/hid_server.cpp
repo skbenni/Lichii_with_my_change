@@ -17,6 +17,7 @@
 #include "core/hle/kernel/k_shared_memory.h"
 #include "core/hle/kernel/k_transfer_memory.h"
 #include "core/hle/kernel/kernel.h"
+#include "core/hle/kernel/svc_results.h"
 #include "core/hle/service/cmif_serialization.h"
 #include "core/hle/service/hid/active_vibration_device_list.h"
 #include "core/hle/service/hid/applet_resource.h"
@@ -32,6 +33,7 @@
 #include "hid_core/resources/debug_pad/debug_pad.h"
 #include "hid_core/resources/keyboard/keyboard.h"
 #include "hid_core/resources/mouse/mouse.h"
+#include "hid_core/resources/mouse/nmouse.h"
 #include "hid_core/resources/npad/npad.h"
 #include "hid_core/resources/npad/npad_types.h"
 #include "hid_core/resources/npad/npad_vibration.h"
@@ -264,17 +266,17 @@ IHidServer::IHidServer(Core::System& system_, std::shared_ptr<ResourceManager> r
         {3112, &IHidServer::StubReplyZeroed, "Unknown3112"},
         {3113, &IHidServer::StubReplyZeroed, "Unknown3113"},
         {3114, &IHidServer::StubReplyZeroed, "Unknown3114"},
-        {3130, &IHidServer::StubReplyZeroed, "Unknown3130"},
-        {3131, &IHidServer::StubReplyZeroed, "Unknown3131"},
-        {3132, &IHidServer::StubReplyZeroed, "Unknown3132"},
-        {3133, &IHidServer::StubReplyZeroed, "Unknown3133"},
+        {3130, C<&IHidServer::InitializeNmouse>, "InitializeNmouse"},
+        {3131, C<&IHidServer::FinalizeNmouse>, "FinalizeNmouse"},
+        {3132, C<&IHidServer::SetNmousePointerRanges>, "SetNmousePointerRanges"},
+        {3133, C<&IHidServer::GetNmousePointerRanges>, "GetNmousePointerRanges"},
         {3134, &IHidServer::StubReplyZeroed, "Unknown3134"},
         {3135, &IHidServer::StubReplyZeroed, "Unknown3135"},
         {3136, &IHidServer::StubReplyZeroed, "Unknown3136"},
         {3137, &IHidServer::StubReplyZeroed, "Unknown3137"},
         {3138, &IHidServer::StubReplyZeroed, "Unknown3138"},
-        {3139, &IHidServer::StubReplyZeroed, "Unknown3139"},
-        {3140, &IHidServer::StubReplyZeroed, "Unknown3140"},
+        {3139, C<&IHidServer::InitializeNmouse2>, "InitializeNmouse2"},
+        {3140, C<&IHidServer::SetNmousePointerPosition>, "SetNmousePointerPosition"},
         {3141, &IHidServer::StubReplyZeroed, "Unknown3141"},
         {3142, &IHidServer::StubReplyZeroed, "Unknown3142"},
         {3143, &IHidServer::StubReplyZeroed, "Unknown3143"},
@@ -691,6 +693,55 @@ Result IHidServer::SetGestureOutputRanges(u32 param1, u32 param2, u32 param3, u3
         "(STUBBED) called, param1={}, param2={}, param3={}, param4={}",
         param1, param2, param3, param4);
     R_SUCCEED();
+}
+
+Result IHidServer::InitializeNmouse(u8 pointer_type, s32 width, s32 height,
+                                   CallerAppletResourceUserId aruid, u64 size,
+                                   InCopyHandle<Kernel::KTransferMemory> memory) {
+    const Result result = memory ? GetResourceManager()->GetNmouse()->Initialize(
+                                       aruid.pid, *memory, size, width, height,
+                                       Settings::values.joycon2_mouse_left.GetValue())
+                                 : Kernel::ResultInvalidHandle;
+    if (result.IsError()) {
+        LOG_WARNING(Service_HID,
+                    "Nmouse session open failed: aruid={}, pointer_type={}, range={}x{}, size={:#x}, result={:#x}",
+                    aruid.pid, pointer_type, width, height, size, result.raw);
+    }
+    R_RETURN(result);
+}
+
+Result IHidServer::InitializeNmouse2(u8 pointer_type, s32 width, s32 height, u32 flags,
+                                    CallerAppletResourceUserId aruid, u64 size,
+                                    InCopyHandle<Kernel::KTransferMemory> memory) {
+    R_RETURN(InitializeNmouse(pointer_type, width, height, aruid, size, memory));
+}
+
+Result IHidServer::FinalizeNmouse(CallerAppletResourceUserId aruid) {
+    GetResourceManager()->GetNmouse()->Finalize(aruid.pid);
+    R_SUCCEED();
+}
+
+Result IHidServer::SetNmousePointerRanges(s32 width, s32 height, CallerAppletResourceUserId aruid) {
+    GetResourceManager()->GetNmouse()->SetRange(aruid.pid, width, height);
+    R_SUCCEED();
+}
+
+Result IHidServer::GetNmousePointerRanges(Out<s32> width, Out<s32> height,
+                                        CallerAppletResourceUserId aruid) {
+    const auto [w, h] = GetResourceManager()->GetNmouse()->GetRange(aruid.pid);
+    *width = w;
+    *height = h;
+    R_SUCCEED();
+}
+
+Result IHidServer::SetNmousePointerPosition(s32 x, s32 y, CallerAppletResourceUserId aruid,
+                                           u64 handle) {
+    const auto result = GetResourceManager()->GetNmouse()->SetPosition(aruid.pid, handle, x, y);
+    if (result.IsError()) {
+        LOG_DEBUG(Service_HID, "Nmouse position rejected for aruid={}, handle={:#x}, result={:#x}",
+                  aruid.pid, handle, result.raw);
+    }
+    R_RETURN(result);
 }
 
 Result IHidServer::SetSupportedNpadStyleSet(Core::HID::NpadStyleSet supported_style_set,
