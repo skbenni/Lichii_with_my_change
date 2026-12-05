@@ -21,16 +21,16 @@ QWidget#mainOSK QLabel { color: rgba(255, 255, 255, 158); }
 QWidget#mainOSK QLabel#label_title, QWidget#mainOSK QLabel#label_header { color: #ffffff; }
 QWidget#mainOSK QLabel#label_sub, QWidget#mainOSK QLabel#label_characters, QWidget#mainOSK QLabel#label_characters_box { color: rgba(255, 255, 255, 140); }
 QWidget#mainOSK QLabel#iconOSK { background: rgba(255, 255, 255, 13); border-radius: 10px; }
-QWidget#mainOSK QLineEdit { background: rgba(255, 255, 255, 10); border: 1px solid rgba(255, 107, 149, 190); border-radius: 10px; color: #ffffff; padding: 0px 12px; selection-background-color: #ff6b95; selection-color: #2a0a14; }
-QWidget#mainOSK QTextEdit { background: rgba(255, 255, 255, 10); border: 1px solid rgba(255, 255, 255, 26); border-radius: 10px; color: #ffffff; padding: 6px 8px; selection-background-color: #ff6b95; selection-color: #2a0a14; }
+QWidget#mainOSK QLineEdit { background: rgba(255, 255, 255, 10); border: 1px solid rgba(69, 224, 196, 190); border-radius: 10px; color: #ffffff; padding: 0px 12px; selection-background-color: #45e0c4; selection-color: #04251f; }
+QWidget#mainOSK QTextEdit { background: rgba(255, 255, 255, 10); border: 1px solid rgba(255, 255, 255, 26); border-radius: 10px; color: #ffffff; padding: 6px 8px; selection-background-color: #45e0c4; selection-color: #04251f; }
 QWidget#mainOSK QPushButton { background: #262731; color: #ffffff; border: 2px solid transparent; border-radius: 8px; padding: 0px; }
-QWidget#mainOSK QPushButton:hover, QWidget#mainOSK QPushButton:focus { background: #33343f; border: 2px solid #ff6b95; outline: none; }
+QWidget#mainOSK QPushButton:hover, QWidget#mainOSK QPushButton:focus { background: #33343f; border: 2px solid #45e0c4; outline: none; }
 QWidget#mainOSK QPushButton:pressed { background: #3d3e4b; }
 QWidget#mainOSK QPushButton:disabled { background: rgba(255, 255, 255, 8); color: rgba(255, 255, 255, 64); border: 2px solid transparent; }
 QWidget#mainOSK QPushButton#button_return, QWidget#mainOSK QPushButton#button_return_shift { color: rgba(255, 255, 255, 158); }
-QWidget#mainOSK QPushButton#button_shift_shift[locked="true"] { border: 2px solid #ff6b95; }
-QWidget#mainOSK QPushButton#button_ok, QWidget#mainOSK QPushButton#button_ok_shift, QWidget#mainOSK QPushButton#button_ok_num { background: #ff6b95; color: #2a0a14; }
-QWidget#mainOSK QPushButton#button_ok:hover, QWidget#mainOSK QPushButton#button_ok_shift:hover, QWidget#mainOSK QPushButton#button_ok_num:hover, QWidget#mainOSK QPushButton#button_ok:focus, QWidget#mainOSK QPushButton#button_ok_shift:focus, QWidget#mainOSK QPushButton#button_ok_num:focus { background: #ff8fae; border: 2px solid #ffffff; }
+QWidget#mainOSK QPushButton#button_shift_shift[locked="true"] { border: 2px solid #45e0c4; }
+QWidget#mainOSK QPushButton#button_ok, QWidget#mainOSK QPushButton#button_ok_shift, QWidget#mainOSK QPushButton#button_ok_num { background: #45e0c4; color: #04251f; }
+QWidget#mainOSK QPushButton#button_ok:hover, QWidget#mainOSK QPushButton#button_ok_shift:hover, QWidget#mainOSK QPushButton#button_ok_num:hover, QWidget#mainOSK QPushButton#button_ok:focus, QWidget#mainOSK QPushButton#button_ok_shift:focus, QWidget#mainOSK QPushButton#button_ok_num:focus { background: #86f3dd; border: 2px solid #ffffff; }
 QWidget#mainOSK QPushButton#button_ok:disabled, QWidget#mainOSK QPushButton#button_ok_shift:disabled, QWidget#mainOSK QPushButton#button_ok_num:disabled { background: rgba(255, 255, 255, 8); color: rgba(255, 255, 255, 64); border: 2px solid transparent; }
 QWidget#mainOSK QLabel#key_stick, QWidget#mainOSK QLabel#key_cancel, QWidget#mainOSK QLabel#key_enter, QWidget#mainOSK QLabel#key_stick_shift, QWidget#mainOSK QLabel#key_cancel_shift, QWidget#mainOSK QLabel#key_enter_shift, QWidget#mainOSK QLabel#key_cancel_num, QWidget#mainOSK QLabel#key_enter_num { color: #ffffff; border: 1px solid rgba(255, 255, 255, 56); border-radius: 5px; padding: 0px 4px; }
 QWidget#mainOSK QPushButton#button_cancel, QWidget#mainOSK QPushButton#button_cancel_shift, QWidget#mainOSK QPushButton#button_cancel_num { background: rgba(255, 255, 255, 18); border: none; border-radius: 12px; padding: 0px 18px; }

@@ -57,7 +57,7 @@ FlyHighDialog::FlyHighDialog(QWidget* parent) : QDialog(parent) {
     target_rate->setFixedHeight(34);
     target_rate->setMinimumWidth(62);
     target_rate->setStyleSheet(QStringLiteral("QSpinBox { %1 } QSpinBox:focus { border-color: "
-                                              "#ff6b95; }")
+                                              "#45e0c4; }")
                                    .arg(FieldStyle()));
     target_rate->setRange(0, 240);
     target_rate->setSuffix(tr(" FPS"));

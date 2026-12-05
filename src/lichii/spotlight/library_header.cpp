@@ -25,7 +25,7 @@ class LibraryMenuButton final : public QAbstractButton {
 public:
     LibraryMenuButton(QStringView icon_name, QWidget* parent)
         : QAbstractButton(parent), glyph(icon_name) {
-        setFixedHeight(34);
+        setFixedHeight(36);
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
         setFont(Font(13, 600));
         setCursor(Qt::PointingHandCursor);
@@ -33,11 +33,11 @@ public:
     }
 
     QSize sizeHint() const override {
-        return {fontMetrics().horizontalAdvance(text()) + 77, 34};
+        return {fontMetrics().horizontalAdvance(text()) + 80, 36};
     }
 
     QSize minimumSizeHint() const override {
-        return {48, 34};
+        return {50, 36};
     }
 
     void SetOpen(bool open_) {
@@ -49,22 +49,24 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(HasKeyboardFocus(this) ? Color::Accent() : Color::Stroke());
+        painter.setPen(HasKeyboardFocus(this) ? Color::Accent()
+                       : underMouse() || open ? Color::AccentSoft()
+                                              : Color::StrokeSubtle());
         painter.setBrush(underMouse() || open ? Color::ControlHover() : Color::Ink(0x24, 0x14));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 17, 17);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 18, 18);
         const auto ratio = devicePixelRatioF();
         const bool icon_only = width() < 100;
-        painter.drawPixmap(icon_only ? 8 : 12, 10, IconPixmap(glyph, 15, Color::Text(), ratio));
+        painter.drawPixmap(icon_only ? 9 : 13, 11, IconPixmap(glyph, 15, Color::Text(), ratio));
         painter.drawPixmap(
-            width() - (icon_only ? 22 : 26), 10,
+            width() - (icon_only ? 23 : 27), 12,
             IconPixmap(open ? u"caret-up" : u"caret-down", 14, Color::TextSecondary(), ratio));
         if (icon_only) {
             return;
         }
         painter.setPen(Color::Text());
         painter.setFont(font());
-        painter.drawText(QRect(35, 0, width() - 69, height()), Qt::AlignVCenter | Qt::AlignLeft,
-                         fontMetrics().elidedText(text(), Qt::ElideRight, width() - 69));
+        painter.drawText(QRect(37, 0, width() - 72, height()), Qt::AlignVCenter | Qt::AlignLeft,
+                         fontMetrics().elidedText(text(), Qt::ElideRight, width() - 72));
     }
 
     void enterEvent(QEnterEvent*) override {
@@ -93,14 +95,14 @@ class ViewButtons final : public QWidget {
 
 public:
     ViewButtons(QAction* grid, QAction* list, QWidget* parent) : QWidget(parent) {
-        setFixedSize(72, 34);
+        setFixedSize(76, 36);
         setStyleSheet(QStringLiteral("background: transparent;"));
         auto* row = new QHBoxLayout(this);
         row->setContentsMargins(3, 3, 3, 3);
         row->setSpacing(2);
         const auto add = [&](QAction* action, QStringView icon_name, const QString& label) {
             auto* button = new QToolButton(this);
-            button->setFixedSize(32, 28);
+            button->setFixedSize(34, 30);
             button->setIconSize({15, 15});
             button->setToolTip(label);
             button->setAccessibleName(label);
@@ -128,7 +130,7 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(Color::Fill());
-        painter.drawRoundedRect(rect(), 12, 12);
+        painter.drawRoundedRect(rect(), 18, 18);
     }
 };
 
@@ -139,11 +141,11 @@ LibraryHeader::LibraryHeader(QAction* grid, QAction* list, QMenu* artwork_size, 
       sort_choices(new QActionGroup(this)) {
     setObjectName(QStringLiteral("spotlightLibraryHeader"));
     auto* row = new QHBoxLayout(this);
-    setFixedHeight(48);
-    row->setContentsMargins(40, 0, 40, 14);
-    row->setSpacing(10);
+    setFixedHeight(56);
+    row->setContentsMargins(44, 0, 44, 16);
+    row->setSpacing(11);
     auto* label = new QLabel(tr("Library"), this);
-    label->setFont(DisplayFont(20));
+    label->setFont(DisplayFont(22));
     row->addWidget(label);
     count->setFont(Font(13));
     count->setProperty("spotlightInk", QStringLiteral("soft"));

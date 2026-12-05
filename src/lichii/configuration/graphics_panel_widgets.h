@@ -149,7 +149,7 @@ inline void StyleCombo(QComboBox* combo) {
         QStringLiteral("QComboBox { background: rgba(255,255,255,20); border: 1px solid "
                        "transparent; border-radius: %1px; padding: 0 31px 0 13px; }"
                        "QComboBox:hover { background: rgba(255,255,255,31); }"
-                       "QComboBox:focus { border-color: #ff6b95; }"
+                       "QComboBox:focus { border-color: #45e0c4; }"
                        "QComboBox:disabled { color: rgba(255,255,255,115); "
                        "background: rgba(255,255,255,9); }"
                        "QComboBox::drop-down { width: 28px; border: 0; }")

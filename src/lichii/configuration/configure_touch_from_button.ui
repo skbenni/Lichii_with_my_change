@@ -15,7 +15,7 @@ QComboBox { min-height: 34px; max-height: 34px; border-radius: 12px; }
 QTreeView#binding_list { background: #0dffffff; border: 1px solid #14ffffff; border-radius: 18px; padding: 0;
                          font: 500 13px "Lexend"; color: #ffffff; outline: none; }
 QTreeView#binding_list::item { min-height: 34px; padding: 0 14px; border: none; border-bottom: 1px solid #12ffffff; }
-QTreeView#binding_list::item:selected { background: #24ff6b95; }
+QTreeView#binding_list::item:selected { background: #2445e0c4; }
 QTreeView#binding_list QHeaderView { background: transparent; border: none; }
 QTreeView#binding_list QHeaderView::section { background: transparent;
                                               min-height: 34px; padding: 0 14px; border: none; border-bottom: 1px solid #12ffffff; }

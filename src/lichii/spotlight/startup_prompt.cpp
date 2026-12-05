@@ -6,6 +6,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -19,7 +20,7 @@ namespace Spotlight {
 namespace {
 
 constexpr int CardWidth = 470;
-constexpr int CardRadius = 22;
+constexpr int CardRadius = 24;
 constexpr int Padding = 24;
 constexpr int BadgeSize = 44;
 constexpr int BadgeGap = 16;
@@ -27,8 +28,11 @@ constexpr QMargins ShadowMargins{32, 20, 32, 44};
 constexpr int ShadowBlur = 24;
 constexpr int ShadowOffset = 14;
 
-QColor CardColor() {
-    return Color::DialogSolid();
+QLinearGradient CardGradient(const QRectF& card) {
+    QLinearGradient gradient(card.topLeft(), card.bottomLeft());
+    gradient.setColorAt(0.0, Mix(Color::DialogSolid(), Color::Panel(), 0.4));
+    gradient.setColorAt(1.0, Color::PanelDeep());
+    return gradient;
 }
 
 class Pill final : public QAbstractButton {
@@ -133,6 +137,7 @@ StartupPrompt::StartupPrompt(QWidget* parent, Tone tone, const QString& title, c
     setAttribute(Qt::WA_TranslucentBackground);
     setStyleSheet(QStringLiteral("background: transparent;"));
     setWindowTitle(title);
+    FadeInOnShow(this, Motion::Fade);
 
     column = new QVBoxLayout(this);
     column->setContentsMargins(ShadowMargins + QMargins(Padding, Padding, Padding, Padding));
@@ -230,7 +235,13 @@ void StartupPrompt::paintEvent(QPaintEvent*) {
             CardRadius + step, CardRadius + step);
     }
     painter.setPen(QPen(Color::StrokeSubtle(), 1));
-    painter.setBrush(CardColor());
+    painter.setBrush(CardGradient(card));
+    painter.drawRoundedRect(card, CardRadius, CardRadius);
+    painter.setPen(Qt::NoPen);
+    QLinearGradient glow(card.topLeft(), QPointF(card.left(), card.top() + 96));
+    glow.setColorAt(0.0, Color::WithAlpha(Color::Accent(), IsLight() ? 0x10 : 0x1e));
+    glow.setColorAt(1.0, Qt::transparent);
+    painter.setBrush(glow);
     painter.drawRoundedRect(card, CardRadius, CardRadius);
 }
 

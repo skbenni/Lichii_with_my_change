@@ -18,7 +18,7 @@ QPushButton[pill="true"]:disabled { color: #73ffffff; }
 QComboBox { min-height: 34px; max-height: 34px; border-radius: 12px; }
 QListView#udp_server_list { background: #0dffffff; border: 1px solid #14ffffff; border-radius: 18px; padding: 0; outline: none; }
 QListView#udp_server_list::item { font: 600 14px "Lexend"; color: #ffffff; padding: 8px 14px; border: none; }
-QListView#udp_server_list::item:selected { background: #24ff6b95; border: 2px solid #ff6b95; border-radius: 10px; }</string></property>
+QListView#udp_server_list::item:selected { background: #2445e0c4; border: 2px solid #45e0c4; border-radius: 10px; }</string></property>
   <layout class="QVBoxLayout" name="mainLayout">
    <property name="spacing"><number>14</number></property>
    <property name="leftMargin"><number>0</number></property>

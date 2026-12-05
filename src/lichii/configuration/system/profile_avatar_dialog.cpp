@@ -55,7 +55,7 @@ ProfileAvatarDialog::ProfileAvatarDialog(QWidget* parent)
     avatar_list->setStyleSheet(QStringLiteral(
         "QListWidget { background: transparent; border: none; outline: none; }"
         "QListWidget::item { border: 3px solid transparent; border-radius: 35px; padding: 0; }"
-        "QListWidget::item:selected { background: transparent; border-color: #ff6b95; }"));
+        "QListWidget::item:selected { background: transparent; border-color: #45e0c4; }"));
 
     auto* background_row = new QHBoxLayout;
     background_row->setSpacing(10);
