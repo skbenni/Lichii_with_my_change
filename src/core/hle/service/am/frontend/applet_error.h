@@ -27,6 +27,9 @@ enum class ErrorAppletMode : u8 {
     ShowUpdateEula = 8,
 };
 
+/// The size of the largest error applet argument, SystemErrorArg.
+inline constexpr std::size_t ErrorAppletArgumentMaxSize = 0x1018;
+
 /// The error code, mode and texts of an error applet argument, for the log.
 std::string DescribeErrorAppletArgument(std::span<const u8> data);
 
