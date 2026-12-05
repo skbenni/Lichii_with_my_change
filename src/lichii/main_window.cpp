@@ -5812,7 +5812,7 @@ void MainWindow::LoadAmiibo(const QString& filename) {
         QMessageBox::warning(this, title, tr("The selected file is not a valid amiibo"));
         break;
     case InputCommon::VirtualAmiibo::Info::UnableToLoad:
-        QMessageBox::warning(this, title, tr("The selected file is already on use"));
+        QMessageBox::warning(this, title, tr("The selected file could not be opened"));
         break;
     case InputCommon::VirtualAmiibo::Info::WrongDeviceState:
         QMessageBox::warning(this, title, tr("The current game is not looking for amiibos"));

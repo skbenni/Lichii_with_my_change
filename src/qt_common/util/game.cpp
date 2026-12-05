@@ -612,7 +612,7 @@ bool SaveIconToFile(const std::filesystem::path& icon_path, const QImage& image)
         .id_count = static_cast<WORD>(scale_sizes.size()),
     };
 
-    Common::FS::IOFile icon_file(icon_path.string(), Common::FS::FileAccessMode::Write,
+    Common::FS::IOFile icon_file(icon_path, Common::FS::FileAccessMode::Write,
                                  Common::FS::FileType::BinaryFile);
     if (!icon_file.IsOpen()) {
         return false;
