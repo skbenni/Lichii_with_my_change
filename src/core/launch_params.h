@@ -53,6 +53,8 @@ struct LaunchParams {
 };
 
 LaunchParams ParseLaunchParams(Core::System& system, int argc, char *argv[], wchar_t *argv_w[]) noexcept;
+/// Without a system: -u names are kept in selected_user_name, not looked up.
+LaunchParams ParseLaunchParams(int argc, char *argv[]) noexcept;
 void ApplyLaunchParams(LaunchParams const& lp) noexcept;
 /// What -h/--help and -v/--version print, or nothing when neither is given. Parses quietly and
 /// without a system, so a frontend can answer them before it starts. argv ends with a null entry.

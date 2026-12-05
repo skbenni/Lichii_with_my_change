@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <regex>
 #include <string_view>
 
@@ -67,9 +68,16 @@ LaunchParams Parse(Core::System* system, int argc, char *argv[], wchar_t *argv_w
     while (optind < argc) {
         if (int arg = getopt_long(argc, argv, "d:c:fhg:m:p:u:vi:nsx", long_options, &option_index); arg != -1) {
             switch (arg) {
-            case 'd':
-                p.override_gdb_port = uint16_t(atoi(optarg));
+            case 'd': {
+                char* end = nullptr;
+                const long port = std::strtol(optarg, &end, 10);
+                if (end != optarg && *end == '\0' && port >= 1 && port <= 65535) {
+                    p.override_gdb_port = u16(port);
+                } else {
+                    LOG_WARNING(Frontend, "Ignoring invalid --debug port '{}'", optarg);
+                }
                 break;
+            }
             case 'c':
                 p.config_path = optarg;
                 break;
@@ -274,6 +282,10 @@ LaunchParams ParseLaunchParams(Core::System& system, int argc, char *argv[], wch
     return Parse(&system, argc, argv, argv_w);
 }
 
+LaunchParams ParseLaunchParams(int argc, char *argv[]) noexcept {
+    return Parse(nullptr, argc, argv, nullptr);
+}
+
 std::optional<std::string> LaunchInformationText(int argc, char *argv[]) {
     const int saved_opterr = opterr;
     opterr = 0;
@@ -310,8 +322,7 @@ void ApplyLaunchParams(LaunchParams const& lp) noexcept {
         Settings::values.current_user = std::clamp(*lp.selected_user, 0, 7);
     }
     if (lp.override_gdb_port.has_value()) {
-        Settings::values.use_gdbstub = true;
-        Settings::values.gdbstub_port = *lp.override_gdb_port;
+        Settings::SetGdbStubLaunchPort(*lp.override_gdb_port);
     }
     if (lp.force_single_core) {
         Settings::values.use_multi_core = false;

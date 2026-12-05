@@ -252,6 +252,20 @@ bool IsNceEnabled() {
     return is_nce_enabled;
 }
 
+static std::optional<u16> gdbstub_launch_port;
+
+void SetGdbStubLaunchPort(u16 port) {
+    gdbstub_launch_port = port;
+}
+
+bool IsGdbStubEnabled() {
+    return gdbstub_launch_port.has_value() || values.use_gdbstub.GetValue();
+}
+
+u16 GdbStubPort() {
+    return gdbstub_launch_port.value_or(values.gdbstub_port.GetValue());
+}
+
 static u64 current_program_id = 0;
 
 void SetCurrentProgramID(u64 program_id) {
