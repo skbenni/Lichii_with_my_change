@@ -5,6 +5,9 @@
 
 #pragma once
 
+#include <span>
+#include <string>
+
 #include "core/frontend/applets/error.h"
 #include "core/hle/service/am/frontend/applets.h"
 
@@ -23,6 +26,9 @@ enum class ErrorAppletMode : u8 {
     ShowErrorRecord = 5,
     ShowUpdateEula = 8,
 };
+
+/// The error code, mode and texts of an error applet argument, for the log.
+std::string DescribeErrorAppletArgument(std::span<const u8> data);
 
 class Error final : public FrontendApplet {
 public:

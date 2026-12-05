@@ -7,6 +7,7 @@
 #include "core/hle/service/acc/profile_manager.h"
 #include "core/hle/service/am/applet_data_broker.h"
 #include "core/hle/service/am/applet_manager.h"
+#include "core/hle/service/am/frontend/applet_error.h"
 #include "core/hle/service/am/frontend/applet_profile_select.h"
 #include "core/hle/service/am/frontend/applets.h"
 #include "core/hle/service/am/library_applet_storage.h"
@@ -154,6 +155,14 @@ Result ILibraryAppletAccessor::PushInData(SharedPointer<IStorage> storage) {
                                     size == sizeof(Frontend::UiSettingsV1);
         if (is_ui_settings) {
             EnableSingleUserPlay(impl);
+        }
+    }
+
+    if (m_applet->applet_id == AppletId::Error) {
+        const auto data = storage->GetData();
+        if (data.size() != sizeof(CommonArguments)) {
+            LOG_INFO(Service_AM, "Error applet input ({}): {}", m_applet->frontend ? "HLE" : "LLE",
+                     Frontend::DescribeErrorAppletArgument(data));
         }
     }
 
